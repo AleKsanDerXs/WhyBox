@@ -1,0 +1,2093 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Детектив против ИИ</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Special+Elite&family=Oswald:wght@400;600&display=swap');
+
+        body { background: #0f0e0c; font-family: 'Oswald', sans-serif; }
+
+        .noir-bg { background: radial-gradient(ellipse at top, #1a1208 0%, #0f0e0c 70%); }
+
+        .paper-card {
+            background: #1c1a14;
+            border: 1px solid #3d3520;
+            border-radius: 4px;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,220,100,0.05);
+        }
+
+        .gold { color: #c9a84c; }
+        .gold-border { border-color: #c9a84c; }
+
+        .chat-bubble-player {
+            background: #1e2d1e;
+            border: 1px solid #2d4a2d;
+            border-radius: 12px 12px 12px 2px;
+        }
+        .chat-bubble-ai {
+            background: #2d1e1e;
+            border: 1px solid #4a2d2d;
+            border-radius: 12px 12px 2px 12px;
+        }
+
+        #chat-log {
+            height: 340px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: #3d3520 #1c1a14;
+        }
+        #chat-log::-webkit-scrollbar { width: 6px; }
+        #chat-log::-webkit-scrollbar-track { background: #1c1a14; }
+        #chat-log::-webkit-scrollbar-thumb { background: #3d3520; border-radius: 3px; }
+
+        .vote-card {
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .vote-card:hover { transform: translateY(-2px); border-color: #c9a84c !important; }
+        .vote-card.selected { border-color: #c9a84c !important; background: #2a2410 !important; }
+
+        #loading-overlay { z-index: 9998; }
+
+        .pulse-dot {
+            width: 8px; height: 8px; border-radius: 50%; background: #c9a84c;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.7); }
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+        }
+
+        .screen { display: none; }
+        .screen.active { display: block; }
+
+        #notification-area { z-index: 9999; }
+
+        .suspect-portrait {
+            width: 80px; height: 80px;
+            border-radius: 50%;
+            border: 2px solid #3d3520;
+            background: #2a2410;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 2.5rem;
+        }
+
+        .progress-bar-inner {
+            height: 100%;
+            background: linear-gradient(90deg, #c9a84c, #e8c96a);
+            transition: width 1s linear;
+            border-radius: 4px;
+        }
+
+        .carousel-item {
+            animation: slideIn 0.4s ease-out;
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        input:focus, textarea:focus {
+            outline: none;
+            border-color: #c9a84c !important;
+            box-shadow: 0 0 0 2px rgba(201,168,76,0.15);
+        }
+
+        .btn-gold {
+            background: linear-gradient(135deg, #c9a84c, #a8893a);
+            color: #0f0e0c;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            transition: all 0.2s;
+        }
+        .btn-gold:hover { background: linear-gradient(135deg, #e8c96a, #c9a84c); transform: translateY(-1px); }
+        .btn-gold:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+        .btn-dark {
+            background: #1c1a14;
+            border: 1px solid #3d3520;
+            color: #c9a84c;
+            transition: all 0.2s;
+        }
+        .btn-dark:hover { border-color: #c9a84c; background: #2a2410; }
+
+        /* Боковые панели улик */
+        .fixed-clue-panel {
+            scrollbar-width: thin;
+            scrollbar-color: #3d3520 #1c1a14;
+        }
+        .fixed-clue-panel::-webkit-scrollbar { width: 4px; }
+        .fixed-clue-panel::-webkit-scrollbar-track { background: #1c1a14; }
+        .fixed-clue-panel::-webkit-scrollbar-thumb { background: #3d3520; border-radius: 3px; }
+
+        .clue-item {
+            background: #231f15;
+            border: 1px solid #3d3520;
+            border-radius: 4px;
+            padding: 5px 7px;
+            margin-bottom: 5px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: border-color 0.15s;
+        }
+        .clue-item:hover { border-color: #c9a84c55; }
+
+        .publish-btn {
+            display: inline-block;
+            margin-top: 3px;
+            color: #c9a84c;
+            font-size: 0.65rem;
+            cursor: pointer;
+            padding: 1px 5px;
+            border: 1px solid #c9a84c44;
+            border-radius: 3px;
+            transition: all 0.15s;
+        }
+        .publish-btn:hover { background: #c9a84c22; border-color: #c9a84c88; }
+        .publish-btn.done { color: #6b7280; border-color: #3d352055; cursor: default; }
+
+        .pub-clue-item {
+            background: #1a2010;
+            border: 1px solid #2d4020;
+            border-radius: 4px;
+            padding: 5px 7px;
+            margin-bottom: 5px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: border-color 0.15s;
+        }
+        .pub-clue-item:hover { border-color: #4a803055; }
+
+        .clue-cost-badge {
+            display: inline-block;
+            background: #1e1508;
+            border: 1px solid #c9a84c55;
+            color: #c9a84c;
+            border-radius: 3px;
+            padding: 1px 6px;
+            font-size: 0.7rem;
+            font-weight: 700;
+        }
+
+        @media (max-width: 1140px) {
+            #fixed-clues-side { display: none !important; }
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+        }
+        .modal-content {
+            background: #1c1a14;
+            border: 2px solid #c9a84c;
+            border-radius: 8px;
+            max-width: 500px;
+            width: 90%;
+            padding: 1.5rem;
+        }
+        .clue-card {
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .clue-card.selected {
+            border-color: #c9a84c !important;
+            background: #2a2410 !important;
+        }
+        .modal-content p {
+            white-space: pre-wrap;
+        }
+
+        /* ── Левая панель (свидетели) ── */
+        #fixed-witnesses-side {
+            scrollbar-width: thin;
+            scrollbar-color: #3d3520 #1c1a14;
+        }
+        #fixed-witnesses-side::-webkit-scrollbar { width: 4px; }
+        #fixed-witnesses-side::-webkit-scrollbar-track { background: #1c1a14; }
+        #fixed-witnesses-side::-webkit-scrollbar-thumb { background: #3d3520; border-radius: 3px; }
+        @media (max-width: 1140px) {
+            #fixed-witnesses-side { display: none !important; }
+        }
+        .witness-item {
+            background: #15201a;
+            border: 1px solid #2a4035;
+            border-radius: 4px;
+            padding: 5px 7px;
+            margin-bottom: 5px;
+            font-size: 0.75rem;
+        }
+        .witness-item.public { border-color: #3a6040; }
+        .witness-btn {
+            display: inline-block;
+            margin-top: 3px;
+            font-size: 0.65rem;
+            cursor: pointer;
+            padding: 1px 5px;
+            border-radius: 3px;
+            transition: all 0.15s;
+        }
+        .witness-btn-interrogate {
+            color: #7fc8a4;
+            border: 1px solid #7fc8a444;
+        }
+        .witness-btn-interrogate:hover { background: #7fc8a422; }
+        .witness-btn-reveal {
+            color: #c9a84c;
+            border: 1px solid #c9a84c44;
+        }
+        .witness-btn-reveal:hover { background: #c9a84c22; }
+
+        /* ── Телефонная мини-игра ── */
+        #phone-minigame-overlay { z-index: 10002; }
+        #phone-number-display {
+            font-family: 'Special Elite', monospace;
+            font-size: 2rem;
+            letter-spacing: 0.15em;
+            color: #c9a84c;
+        }
+        #phone-input {
+            font-family: monospace;
+            font-size: 1.4rem;
+            letter-spacing: 0.1em;
+            text-align: center;
+            background: #0f0e0c;
+            border: 2px solid #3d3520;
+            color: #e0e0d0;
+            padding: 0.5rem 1rem;
+            border-radius: 4px;
+            width: 100%;
+        }
+        #phone-input:focus { border-color: #c9a84c !important; box-shadow: 0 0 0 2px rgba(201,168,76,0.15); }
+        #phone-input.correct { border-color: #4a9a60 !important; background: #0f1f0f; }
+        #phone-input.wrong   { border-color: #9a3030 !important; background: #1f0f0f; }
+
+        /* ── Допрос свидетеля ── */
+        #witness-overlay { z-index: 10002; }
+        #witness-chat-log {
+            height: 240px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: #2a4035 #15201a;
+        }
+        #witness-chat-log::-webkit-scrollbar { width: 5px; }
+        #witness-chat-log::-webkit-scrollbar-thumb { background: #2a4035; border-radius: 3px; }
+
+        /* ── Кодовая фраза ── */
+        .code-char {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 2rem; height: 2.5rem;
+            border-bottom: 2px solid #c9a84c;
+            font-size: 1.3rem; font-family: 'Special Elite', monospace;
+            color: #c9a84c; margin: 0 2px;
+        }
+        .code-char.space { border-bottom: none; width: 1rem; }
+        .code-char.hidden { color: transparent; }
+
+        /* ── Мини-игра (лупа) ── */
+        #minigame-overlay {
+            z-index: 10001;
+        }
+        #mg-canvas {
+            cursor: none;
+            display: block;
+            max-width: 100%;
+            border: 1px solid #3d3520;
+            border-radius: 4px;
+            touch-action: none;
+        }
+        .mg-found-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.72rem;
+            background: #1a2f18;
+            border: 1px solid #2d4a2d;
+            color: #6fcf6f;
+        }
+        #mg-canvas-wrapper {
+            position: relative;
+            display: flex;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body class="noir-bg min-h-screen text-gray-200">
+
+<!-- LOADING OVERLAY -->
+<div id="loading-overlay" class="hidden fixed inset-0 bg-black/85 flex items-center justify-center">
+    <div class="text-center space-y-6">
+        <div class="flex justify-center gap-2">
+            <div class="pulse-dot" style="animation-delay:0s"></div>
+            <div class="pulse-dot" style="animation-delay:0.2s"></div>
+            <div class="pulse-dot" style="animation-delay:0.4s"></div>
+        </div>
+        <p id="loading-text" class="text-xl gold tracking-widest uppercase"></p>
+    </div>
+</div>
+
+<!-- NOTIFICATION AREA -->
+<div id="notification-area" class="fixed bottom-6 right-6 space-y-2"></div>
+
+<!-- Фиксированный счёт (правый верхний угол) -->
+<div id="fixed-score" class="hidden fixed top-4 right-4 z-50 paper-card px-4 py-2 text-center" style="min-width:72px">
+    <div style="font-size:0.6rem;letter-spacing:0.1em" class="text-gray-500 uppercase">ОЧКИ</div>
+    <div id="fixed-score-val" class="text-2xl gold font-bold" style="line-height:1.2">0</div>
+</div>
+
+<!-- Левая панель: свидетели -->
+<div id="fixed-witnesses-side" class="hidden fixed top-20 bottom-4 z-40 flex flex-col" style="left:8px;width:196px">
+    <div class="paper-card p-3" style="flex:1;overflow-y:auto;min-height:0">
+        <div class="text-xs uppercase tracking-wider mb-2" style="color:#7fc8a4">👥 Свидетели</div>
+        <div id="my-witnesses-list"></div>
+        <div id="my-witnesses-empty" class="text-gray-600 text-xs italic">Нет свидетелей</div>
+    </div>
+</div>
+
+<!-- Фиксированные боковые панели улик (только во время игры) -->
+<div id="fixed-clues-side" class="hidden fixed top-20 bottom-4 z-40 flex flex-col gap-2" style="right:8px;width:196px">
+    <div class="paper-card p-3 fixed-clue-panel" style="flex:1;overflow-y:auto;min-height:0">
+        <div class="text-xs gold uppercase tracking-wider mb-2">🔒 Мои улики</div>
+        <div id="my-clues-list"></div>
+        <div id="my-clues-empty" class="text-gray-600 text-xs italic">Нет улик</div>
+    </div>
+    <div class="paper-card p-3 fixed-clue-panel" style="flex:1;overflow-y:auto;min-height:0">
+        <div class="text-xs gold uppercase tracking-wider mb-2">📢 Опубликованные</div>
+        <div id="public-clues-list"></div>
+        <div id="public-clues-empty" class="text-gray-600 text-xs italic">Нет опубликованных</div>
+    </div>
+</div>
+
+<div class="max-w-4xl mx-auto px-4 py-8">
+
+<!-- ════ ЭКРАН ГЛАВНОГО МЕНЮ ════ -->
+<div id="screen-main" class="screen active">
+    <div class="text-center space-y-8 py-16">
+        <div>
+            <div class="text-6xl mb-4">🕵️</div>
+            <h1 class="text-5xl font-bold gold tracking-widest uppercase" style="font-family:'Special Elite',serif;">
+                Детектив<br><span class="text-3xl text-gray-400">против</span><br>ИИ
+            </h1>
+            <p class="text-gray-500 mt-4 text-lg">Мультиплеер • Допрос • Дедукция</p>
+        </div>
+        <div class="flex flex-col items-center gap-4 max-w-xs mx-auto">
+            <button onclick="createLobby()" class="btn-gold w-full py-4 rounded-lg text-lg uppercase tracking-widest">
+                Создать лобби
+            </button>
+            <button onclick="joinLobby()" class="btn-dark w-full py-4 rounded-lg text-lg uppercase tracking-widest">
+                Присоединиться
+            </button>
+        </div>
+        <p class="text-gray-600 text-sm">Допросите подозреваемого ИИ и раскройте преступление</p>
+    </div>
+</div>
+
+<!-- ════ ЭКРАН ЛОББИ ════ -->
+<div id="screen-lobby" class="screen">
+    <div class="flex items-center justify-between mb-8">
+        <div>
+            <h2 class="text-3xl font-bold gold uppercase tracking-widest">Комната</h2>
+            <div id="room-info" class="text-gray-400 text-lg mt-1"></div>
+        </div>
+        <button onclick="startGame()" id="btn-start"
+            class="btn-gold hidden px-8 py-3 rounded-lg uppercase tracking-widest">
+            Начать дело
+        </button>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-6">
+        <div class="paper-card p-6">
+            <h3 class="text-lg gold uppercase tracking-wider mb-4">Детективы</h3>
+            <div id="players-list" class="space-y-2"></div>
+        </div>
+        <div id="settings-panel" class="paper-card p-6 hidden">
+            <h3 class="text-lg gold uppercase tracking-wider mb-4">Настройки дела</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="text-gray-400 text-sm uppercase tracking-wider block mb-1">Тип преступления</label>
+                    <select id="settings-crime" class="w-full bg-black/40 border border-gray-700 rounded px-3 py-2 text-gray-200">
+                        <option value="murder">Убийство</option>
+                        <option value="theft">Кража</option>
+                        <option value="fraud">Мошенничество</option>
+                        <option value="kidnapping">Похищение</option>
+                        <option value="random">Случайно</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-gray-400 text-sm uppercase tracking-wider block mb-1">Сложность (1–10)</label>
+                    <input type="number" id="settings-difficulty" min="1" max="10" value="5"
+                        class="w-full bg-black/40 border border-gray-700 rounded px-3 py-2 text-gray-200">
+                </div>
+                <div>
+                    <label class="text-gray-400 text-sm uppercase tracking-wider block mb-1">Секунд на вопрос</label>
+                    <input type="number" id="settings-time" min="15" max="180" value="45"
+                        class="w-full bg-black/40 border border-gray-700 rounded px-3 py-2 text-gray-200">
+                </div>
+                <div>
+                    <label class="text-gray-400 text-sm uppercase tracking-wider block mb-1">Вопросов на раунд</label>
+                    <input type="number" id="settings-questions" min="2" max="8" value="4"
+                        class="w-full bg-black/40 border border-gray-700 rounded px-3 py-2 text-gray-200">
+                </div>
+                <div>
+                    <label class="text-gray-400 text-sm uppercase tracking-wider block mb-1">Раундов</label>
+                    <input type="number" id="settings-rounds" min="1" max="5" value="3"
+                        class="w-full bg-black/40 border border-gray-700 rounded px-3 py-2 text-gray-200">
+                </div>
+                <div class="flex items-center justify-between pt-2">
+                    <label class="text-gray-400 text-sm uppercase tracking-wider">Разрешить зрителей</label>
+                    <div class="relative inline-block w-12 h-6">
+                        <input type="checkbox" id="settings-spectators" class="sr-only peer" checked>
+                        <div class="block bg-gray-700 w-12 h-6 rounded-full peer-checked:bg-yellow-600 transition-colors"></div>
+                        <div class="absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform peer-checked:translate-x-6"></div>
+                    </div>
+                </div>
+            </div>
+            <p class="text-gray-600 text-xs mt-4">Изменения применяются автоматически</p>
+        </div>
+        <div id="waiting-panel" class="paper-card p-6 flex items-center justify-center hidden">
+            <div class="text-center text-gray-500">
+                <div class="text-4xl mb-3">⏳</div>
+                <p class="uppercase tracking-wider">Ожидаем хоста...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ════ ЭКРАН ИГРЫ (ДОПРОС) ════ -->
+<div id="screen-game" class="screen">
+    <div class="flex items-center justify-between mb-6">
+        <div>
+            <div class="text-gray-500 text-sm uppercase tracking-widest">Раунд <span id="round-num">1</span> / <span id="round-max">3</span></div>
+            <div class="text-gray-500 text-sm uppercase tracking-widest mt-1">Вопрос <span id="q-num">1</span> / <span id="q-max">4</span></div>
+        </div>
+        <div class="text-center">
+            <div id="timer-display" class="text-4xl font-mono gold">45</div>
+            <div class="w-32 h-1 bg-gray-800 rounded mt-1">
+                <div id="timer-bar" class="progress-bar-inner" style="width:100%"></div>
+            </div>
+        </div>
+        <div class="text-right">
+            <div class="text-gray-500 text-sm uppercase tracking-widest">Очки</div>
+            <div id="my-score" class="text-2xl gold font-bold">0</div>
+        </div>
+    </div>
+
+    <div class="paper-card p-6 mb-4">
+        <div class="flex items-start gap-4 mb-4">
+            <div class="suspect-portrait" id="suspect-emoji">🧑</div>
+            <div class="flex-1">
+                <div class="flex items-center gap-3 mb-1">
+                    <span id="suspect-name" class="text-xl font-bold gold"></span>
+                    <span id="suspect-role-badge" class="badge bg-red-900/50 text-red-300 border border-red-800"></span>
+                </div>
+                <p id="suspect-desc" class="text-gray-400 text-sm leading-relaxed"></p>
+            </div>
+        </div>
+        <div class="bg-black/30 rounded p-3 mb-4 border border-gray-800">
+            <span class="text-gray-500 text-xs uppercase tracking-widest">Дело: </span>
+            <span id="case-title" class="text-gray-300 text-sm"></span>
+        </div>
+
+        <div id="chat-log" class="space-y-3 mb-4 pr-1"></div>
+
+        <div id="questions-carousel" class="hidden bg-black/40 rounded px-4 py-2 mb-3 border border-gray-800 text-sm text-gray-400">
+            <span class="text-gray-600 text-xs uppercase tracking-wider mr-2">Другие спрашивают:</span>
+            <span id="carousel-text" class="italic"></span>
+        </div>
+
+        <div id="question-area" class="flex gap-3">
+            <input id="question-input" placeholder="Задайте вопрос подозреваемому..."
+                class="flex-1 bg-black/40 border border-gray-700 rounded px-4 py-3 text-gray-200 placeholder-gray-600"
+                onkeydown="if(event.key==='Enter') sendQuestion()">
+            <button id="question-btn" onclick="sendQuestion()"
+                class="btn-gold px-6 py-3 rounded uppercase tracking-wider text-sm">Спросить</button>
+        </div>
+        <div id="spectator-msg" class="hidden text-center text-yellow-600 text-lg py-4 uppercase tracking-widest">👁 Вы наблюдатель</div>
+        <div id="waiting-answer-msg" class="hidden text-center text-gray-500 text-sm py-2 italic">Ожидаем ответа ИИ...</div>
+    </div>
+
+    <div id="live-scores" class="paper-card p-4">
+        <div class="text-gray-500 text-xs uppercase tracking-widest mb-3">Детективы</div>
+        <div id="live-scores-list" class="flex flex-wrap gap-3"></div>
+    </div>
+</div>
+
+<!-- ════ ЭКРАН ГОЛОСОВАНИЯ ════ -->
+<div id="screen-vote" class="screen">
+    <div class="text-center mb-8">
+        <div class="text-5xl mb-3">🗳️</div>
+        <h2 class="text-3xl font-bold gold uppercase tracking-widest">Кто виновен?</h2>
+        <p class="text-gray-500 mt-2">Раунд <span id="vote-round-num">1</span> — выберите подозреваемого</p>
+        <div class="mt-3 text-2xl font-mono gold" id="vote-timer">30</div>
+    </div>
+    <div id="suspects-grid" class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8"></div>
+    <div class="text-center">
+        <button id="vote-btn" onclick="submitVote()" class="btn-gold px-12 py-4 rounded-lg text-lg uppercase tracking-widest disabled:opacity-40" disabled>Обвинить</button>
+    </div>
+    <div id="vote-results" class="hidden paper-card p-6 mt-6">
+        <h3 class="text-xl gold uppercase tracking-wider mb-4">Результаты голосования</h3>
+        <div id="vote-results-content"></div>
+    </div>
+</div>
+
+<!-- ════ ЭКРАН КОНЦА ИГРЫ ════ -->
+<div id="screen-end" class="screen">
+    <div class="text-center mb-8">
+        <div class="text-6xl mb-4" id="end-emoji">🏆</div>
+        <h2 class="text-4xl font-bold gold uppercase tracking-widest">Дело закрыто</h2>
+        <div id="end-verdict" class="text-gray-400 mt-3 text-lg"></div>
+    </div>
+    <div class="paper-card p-6 mb-6">
+        <h3 class="text-lg gold uppercase tracking-wider mb-3">Разгадка</h3>
+        <div id="case-reveal" class="text-gray-300 leading-relaxed"></div>
+    </div>
+    <div class="paper-card p-6 mb-6">
+        <h3 class="text-lg gold uppercase tracking-wider mb-4">Таблица детективов</h3>
+        <div id="leaderboard" class="space-y-3"></div>
+    </div>
+    <div class="flex gap-4 justify-center">
+        <button id="new-game-btn" onclick="restartGame()" class="btn-gold px-8 py-4 rounded-lg uppercase tracking-widest">Новое дело</button>
+        <button onclick="exitLobby()" class="btn-dark px-8 py-4 rounded-lg uppercase tracking-widest">Выйти</button>
+    </div>
+</div>
+
+</div><!-- /max-w -->
+
+<!-- Модальное окно для показа улики -->
+<div id="clue-modal" class="modal">
+    <div class="modal-content">
+        <h3 id="modal-title" class="text-xl gold mb-2"></h3>
+        <p id="modal-content-text" class="text-gray-300 text-sm leading-relaxed"></p>
+        <button onclick="closeModal()" class="btn-dark mt-4 px-4 py-2 rounded">Закрыть</button>
+    </div>
+</div>
+
+<!-- Телефонная мини-игра -->
+<div id="phone-minigame-overlay" class="hidden fixed inset-0 bg-black/95 flex items-center justify-center p-4">
+    <div class="paper-card p-6 w-full text-center" style="max-width:480px">
+        <h3 class="text-xl uppercase tracking-widest mb-1" style="color:#7fc8a4">📞 Обзвон свидетелей</h3>
+        <p class="text-gray-500 text-xs mb-4">Набирайте номера как можно быстрее — победитель получит свидетеля</p>
+        <div class="flex items-center justify-between mb-4">
+            <span class="text-gray-400 text-sm">Набрано: <span id="phone-score" class="font-bold" style="color:#7fc8a4">0</span> / <span id="phone-total">8</span></span>
+            <div class="text-2xl font-mono gold" id="phone-timer">30</div>
+        </div>
+        <div class="bg-black/50 rounded p-4 mb-4 border border-gray-800">
+            <div class="text-gray-500 text-xs uppercase tracking-wider mb-2">Наберите номер:</div>
+            <div id="phone-number-display">+7 (999) 999-99-99</div>
+        </div>
+        <input id="phone-input" type="text" placeholder="Набирайте здесь..." autocomplete="off" spellcheck="false">
+        <div id="phone-scoreboard" class="mt-4 space-y-1"></div>
+    </div>
+</div>
+
+<!-- Допрос свидетеля -->
+<div id="witness-overlay" class="hidden fixed inset-0 bg-black/92 flex items-center justify-center p-4">
+    <div class="paper-card p-5 w-full" style="max-width:600px;border-color:#2a4035">
+        <!-- Для участников допроса -->
+        <div id="witness-chat-panel">
+            <div class="flex items-start gap-3 mb-4">
+                <div class="text-4xl">👤</div>
+                <div>
+                    <div id="wi-name" class="text-lg font-bold" style="color:#7fc8a4"></div>
+                    <div id="wi-role" class="text-gray-500 text-xs uppercase tracking-wider"></div>
+                    <div id="wi-desc" class="text-gray-400 text-sm mt-1"></div>
+                </div>
+                <div class="ml-auto text-right">
+                    <div class="text-gray-500 text-xs">Раунд</div>
+                    <div id="wi-round" class="font-bold gold">1/3</div>
+                </div>
+            </div>
+            <div id="witness-chat-log" class="space-y-2 mb-3 pr-1"></div>
+            <div id="wi-question-area" class="hidden flex gap-2">
+                <input id="wi-input" placeholder="Задайте вопрос свидетелю..."
+                    class="flex-1 bg-black/40 border border-gray-700 rounded px-3 py-2 text-gray-200 placeholder-gray-600 text-sm">
+                <button id="wi-send-btn" onclick="sendWitnessQuestion()"
+                    class="px-4 py-2 rounded text-sm font-bold uppercase tracking-wider"
+                    style="background:linear-gradient(135deg,#4a9a60,#3a7a50);color:#fff">Спросить</button>
+            </div>
+            <div id="wi-waiting-msg" class="hidden text-center text-gray-500 text-sm italic py-2">Ожидаем ответа свидетеля...</div>
+            <div id="wi-watching-msg" class="hidden text-center text-gray-500 text-sm py-2">👁 Наблюдаете за допросом</div>
+        </div>
+        <!-- Для не-участников: кодовая фраза -->
+        <div id="witness-code-panel" class="hidden text-center">
+            <div class="text-4xl mb-3">🔐</div>
+            <h3 class="text-xl gold uppercase tracking-widest mb-2">Перехват сигнала</h3>
+            <p class="text-gray-500 text-sm mb-4"><span id="wi-interrogator-name"></span> допрашивает свидетеля.<br>Угадайте кодовую фразу, чтобы подключиться.</p>
+            <div id="code-phrase-display" class="flex justify-center flex-wrap gap-1 mb-4 py-3"></div>
+            <div id="code-guess-area">
+                <input id="code-input" type="text" placeholder="Введите кодовую фразу..."
+                    class="bg-black/40 border border-gray-700 rounded px-4 py-2 text-gray-200 text-center uppercase tracking-wider w-full mb-2">
+                <button onclick="submitCodeGuess()"
+                    class="btn-gold px-8 py-2 rounded uppercase tracking-wider text-sm">Попытка</button>
+            </div>
+            <div id="code-used-msg" class="hidden text-gray-600 text-sm italic">Попытка использована. Ожидайте окончания допроса.</div>
+            <div id="code-wrong-msg" class="hidden text-red-500 text-sm mt-2">Неверно. Ожидайте окончания допроса.</div>
+        </div>
+    </div>
+</div>
+
+<!-- Мини-игра: Поиск лупой -->
+<div id="minigame-overlay" class="hidden fixed inset-0 bg-black/95 z-50 flex items-center justify-center p-4">
+    <div class="paper-card p-4 w-full" style="max-width:560px">
+        <div class="flex items-center justify-between mb-3">
+            <div>
+                <h3 class="text-xl gold uppercase tracking-widest">🔍 Осмотр места преступления</h3>
+                <p class="text-gray-500 text-xs mt-0.5">Двигайте курсором и кликайте по подсвеченным предметам</p>
+            </div>
+            <div class="text-center ml-4">
+                <div id="mg-timer" class="text-3xl font-mono gold">60</div>
+                <div class="text-gray-600 text-xs uppercase tracking-wider">сек</div>
+            </div>
+        </div>
+        <div class="flex items-center gap-4 mb-3 text-sm">
+            <span class="text-gray-400">Найдено: <span id="mg-found-count" class="gold font-bold">0</span> / <span id="mg-total-count" class="gold font-bold">0</span></span>
+            <div class="w-full bg-gray-800 rounded h-1 flex-1">
+                <div id="mg-progress-bar" class="h-1 rounded bg-yellow-500 transition-all duration-300" style="width:0%"></div>
+            </div>
+        </div>
+        <div id="mg-canvas-wrapper">
+            <canvas id="mg-canvas"></canvas>
+        </div>
+        <div id="mg-found-items" class="flex flex-wrap gap-2 mt-3 min-h-6"></div>
+    </div>
+</div>
+
+<!-- Оверлей голосования за улику -->
+<div id="clue-vote-overlay" class="hidden fixed inset-0 bg-black/90 z-50 flex items-center justify-center">
+    <div class="paper-card p-6 max-w-lg w-full">
+        <h3 class="text-2xl gold text-center uppercase tracking-widest mb-4">Выберите улику для изучения</h3>
+        <div id="clue-vote-list" class="grid grid-cols-1 gap-3 mb-4"></div>
+        <div class="flex items-center justify-between mt-2">
+            <div class="text-gray-500 text-sm" id="clue-vote-timer">30 сек</div>
+            <button onclick="skipClueSelection()" class="btn-dark px-5 py-2 rounded text-sm uppercase tracking-wider">Пропустить</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ─── ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ────
+let myNick    = localStorage.getItem('playerNick') || '';
+let myId      = localStorage.getItem('playerId')   || '';
+let myRoom    = localStorage.getItem('playerRoom') || '';
+let isHost    = false;
+let isSpectator = false;
+let inGame    = false;
+let myScore   = 0;
+
+let selectedSuspect = null;
+let timerInterval   = null;
+let timerMax        = 45;
+
+let carouselItems   = [];
+let carouselIdx     = 0;
+let carouselInterval = null;
+
+// Переменные для улик
+let myClues     = [];   // {id, title, content, published}
+let publicClues = [];   // {id, title, content, publishedBy}
+let currentClueVoteId = null;
+let clueVoteTimer = null;
+
+// ─── УТИЛИТЫ ────
+function generatePlayerId() {
+    return 'det_' + Math.random().toString(36).slice(2,11) + Date.now().toString(36);
+}
+
+function debounce(fn, ms) {
+    let t;
+    return function(...args) {
+        clearTimeout(t);
+        t = setTimeout(() => fn.apply(this, args), ms);
+    };
+}
+
+function showScreen(id) {
+    ['screen-main','screen-lobby','screen-game','screen-vote','screen-end'].forEach(s => {
+        document.getElementById(s).classList.remove('active');
+    });
+    document.getElementById(id).classList.add('active');
+    const scoreScreens = ['screen-game','screen-vote','screen-end'];
+    document.getElementById('fixed-score').classList.toggle('hidden', !scoreScreens.includes(id));
+    document.getElementById('fixed-clues-side').classList.toggle('hidden', id !== 'screen-game');
+    const wsPanel = document.getElementById('fixed-witnesses-side');
+    if (wsPanel) wsPanel.classList.toggle('hidden', id !== 'screen-game');
+}
+
+function showNotification(msg, color='bg-yellow-700') {
+    const el = document.createElement('div');
+    el.className = `${color} text-white px-5 py-3 rounded-lg shadow-xl text-sm uppercase tracking-wider transform transition-all duration-500 opacity-0 translate-x-full`;
+    el.textContent = msg;
+    document.getElementById('notification-area').appendChild(el);
+    setTimeout(() => { el.classList.remove('opacity-0','translate-x-full'); }, 10);
+    setTimeout(() => {
+        el.classList.add('opacity-0','translate-x-full');
+        setTimeout(() => el.remove(), 500);
+    }, 3500);
+}
+
+function setLoading(show, msg='') {
+    const ov = document.getElementById('loading-overlay');
+    if (show) {
+        document.getElementById('loading-text').textContent = msg;
+        ov.classList.remove('hidden');
+    } else {
+        ov.classList.add('hidden');
+    }
+}
+
+function syncScore() {
+    document.getElementById('my-score').textContent = myScore;
+    const fsv = document.getElementById('fixed-score-val');
+    if (fsv) fsv.textContent = myScore;
+}
+
+// ─── ТАЙМЕР ────
+function startTimer(seconds, barId='timer-bar', displayId='timer-display') {
+    clearInterval(timerInterval);
+    timerMax = seconds;
+    let t = seconds;
+    const bar = document.getElementById(barId);
+    const disp = document.getElementById(displayId);
+    if (disp) disp.textContent = t;
+    if (bar) bar.style.width = '100%';
+    timerInterval = setInterval(() => {
+        t--;
+        if (disp) disp.textContent = t;
+        if (bar) bar.style.width = Math.max(0, (t / timerMax) * 100) + '%';
+        if (t <= 0) clearInterval(timerInterval);
+    }, 1000);
+}
+
+// ─── КАРУСЕЛЬ ВОПРОСОВ ────
+function addToCarousel(nick, question) {
+    carouselItems = carouselItems.filter(i => i.nick !== nick);
+    carouselItems.push({ nick, question });
+    if (!carouselInterval) startCarousel();
+}
+
+function startCarousel() {
+    const el = document.getElementById('questions-carousel');
+    const txt = document.getElementById('carousel-text');
+    if (!el || !txt) return;
+    el.classList.remove('hidden');
+    carouselIdx = 0;
+    function show() {
+        if (carouselItems.length === 0) { el.classList.add('hidden'); return; }
+        const item = carouselItems[carouselIdx % carouselItems.length];
+        const q = item.question.length > 50 ? item.question.slice(0,47)+'...' : item.question;
+        txt.textContent = `${item.nick}: ${q}`;
+        txt.classList.add('carousel-item');
+        setTimeout(() => txt.classList.remove('carousel-item'), 400);
+        carouselIdx++;
+    }
+    show();
+    carouselInterval = setInterval(show, 2500);
+}
+
+function stopCarousel() {
+    clearInterval(carouselInterval);
+    carouselInterval = null;
+    carouselItems = [];
+    const el = document.getElementById('questions-carousel');
+    if (el) el.classList.add('hidden');
+}
+
+// ─── ЧАТ ────
+function appendChat(who, text, type='player') {
+    const log = document.getElementById('chat-log');
+    if (!log) return;
+    if (type === 'divider') {
+        const div = document.createElement('div');
+        div.className = 'flex items-center gap-2 my-3';
+        div.innerHTML = `<div class="flex-1 h-px bg-gray-800"></div><span class="text-gray-600 text-xs uppercase tracking-widest px-2">${text}</span><div class="flex-1 h-px bg-gray-800"></div>`;
+        log.appendChild(div);
+        log.scrollTop = log.scrollHeight;
+        return;
+    }
+    const isAI = (type === 'ai');
+    const div = document.createElement('div');
+    div.className = 'flex ' + (isAI ? 'justify-start' : 'justify-end');
+    const bubble = document.createElement('div');
+    bubble.className = (isAI ? 'chat-bubble-ai' : 'chat-bubble-player') + ' px-4 py-2 max-w-xs md:max-w-sm';
+    bubble.innerHTML = `<div class="text-xs ${isAI ? 'text-red-400' : 'text-green-400'} mb-1 uppercase tracking-wider">${who}</div><div class="text-gray-200 text-sm leading-relaxed">${text}</div>`;
+    div.appendChild(bubble);
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+}
+
+function clearChat() {
+    const log = document.getElementById('chat-log');
+    if (log) log.innerHTML = '';
+}
+
+// ─── ФУНКЦИИ УЛИК ────
+function closeModal() {
+    document.getElementById('clue-modal').style.display = 'none';
+}
+
+function showClueModal(title, content) {
+    document.getElementById('modal-title').innerText = title;
+    document.getElementById('modal-content-text').innerText = content;
+    document.getElementById('clue-modal').style.display = 'flex';
+}
+
+function updateAllCluesPanels() {
+    // --- Мои улики ---
+    const myList  = document.getElementById('my-clues-list');
+    const myEmpty = document.getElementById('my-clues-empty');
+    if (myList) {
+        if (myClues.length === 0) {
+            myList.innerHTML = '';
+            if (myEmpty) myEmpty.classList.remove('hidden');
+        } else {
+            if (myEmpty) myEmpty.classList.add('hidden');
+            myList.innerHTML = myClues.map(c => `
+                <div class="clue-item" data-id="${c.id}"
+                     data-title="${encodeURIComponent(c.title)}"
+                     data-content="${encodeURIComponent(c.content || '')}">
+                    <div style="color:#d1c9a8;line-height:1.3">📜 ${c.title}</div>
+                    ${c.published
+                        ? '<span class="publish-btn done">✓ опубликовано</span>'
+                        : `<span class="publish-btn" data-clue-id="${c.id}">📢 опубликовать</span>`}
+                </div>
+            `).join('');
+            myList.querySelectorAll('.clue-item').forEach(el => {
+                el.addEventListener('click', e => {
+                    if (e.target.closest('.publish-btn')) return;
+                    showClueModal(decodeURIComponent(el.dataset.title), decodeURIComponent(el.dataset.content));
+                });
+            });
+            myList.querySelectorAll('.publish-btn:not(.done)').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    e.stopPropagation();
+                    publishClue(parseInt(btn.dataset.clueId));
+                });
+            });
+        }
+    }
+    // --- Опубликованные ---
+    const pubList  = document.getElementById('public-clues-list');
+    const pubEmpty = document.getElementById('public-clues-empty');
+    if (pubList) {
+        if (publicClues.length === 0) {
+            pubList.innerHTML = '';
+            if (pubEmpty) pubEmpty.classList.remove('hidden');
+        } else {
+            if (pubEmpty) pubEmpty.classList.add('hidden');
+            pubList.innerHTML = publicClues.map(c => `
+                <div class="pub-clue-item"
+                     data-title="${encodeURIComponent(c.title)}"
+                     data-content="${encodeURIComponent(c.content || '')}">
+                    <div style="color:#b8cca8;line-height:1.3">📢 ${c.title}</div>
+                    ${c.publishedBy ? `<div style="color:#6b7280;font-size:0.65rem">${c.publishedBy}</div>` : ''}
+                </div>
+            `).join('');
+            pubList.querySelectorAll('.pub-clue-item').forEach(el => {
+                el.addEventListener('click', () => {
+                    showClueModal(decodeURIComponent(el.dataset.title), decodeURIComponent(el.dataset.content));
+                });
+            });
+        }
+    }
+}
+
+function publishClue(clueId) {
+    const clue = myClues.find(c => c.id === clueId);
+    if (!clue || clue.published) return;
+    clue.published = true;
+    if (!publicClues.some(c => c.id === clueId)) {
+        publicClues.push({ id: clue.id, title: clue.title, content: clue.content || '', publishedBy: myNick });
+    }
+    socket.emit('publish_clue', { clue_id: clueId });
+    updateAllCluesPanels();
+}
+
+function selectClue(clueId) {
+    currentClueVoteId = clueId;
+    document.querySelectorAll('.clue-card').forEach(card => {
+        card.classList.toggle('selected', parseInt(card.dataset.id) === clueId);
+    });
+    submitClueVote(clueId);
+}
+
+function submitClueVote(clueId) {
+    socket.emit('submit_clue_vote', { clue_id: clueId });
+    document.getElementById('clue-vote-overlay').classList.add('hidden');
+    if (clueVoteTimer) { clearInterval(clueVoteTimer); clueVoteTimer = null; }
+}
+
+function skipClueSelection() {
+    document.getElementById('clue-vote-overlay').classList.add('hidden');
+    if (clueVoteTimer) { clearInterval(clueVoteTimer); clueVoteTimer = null; }
+    socket.emit('skip_clue_vote_done');
+}
+
+// ─── SOCKET ────
+const socket = io({
+    reconnection: true,
+    reconnectionAttempts: 30,
+    reconnectionDelay: 500
+});
+
+const urlParams = new URLSearchParams(window.location.search);
+const autoRoom   = urlParams.get('room');
+const autoNick   = urlParams.get('nick');
+const autoId     = urlParams.get('playerId');
+const autoCreate = urlParams.get('create') === '1';
+
+socket.on('connect', () => {
+    console.log('[CLIENT] Подключён');
+    setLoading(false);
+    if (autoRoom && autoNick) {
+        if (autoNick) localStorage.setItem('playerNick', autoNick);
+        if (autoId)   localStorage.setItem('playerId', autoId);
+        localStorage.setItem('playerRoom', autoRoom);
+        myNick = autoNick; myId = autoId || myId; myRoom = autoRoom;
+        const action = autoCreate ? 'create_lobby' : 'join_lobby';
+        socket.emit(action, { nick: myNick, playerId: myId, roomCode: myRoom });
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return;
+    }
+    if (myNick && myId && myRoom) {
+        socket.emit('check_player', { playerId: myId, roomCode: myRoom });
+    }
+});
+
+socket.on('player_check_result', data => {
+    if (data.exists) {
+        socket.emit('join_lobby', { nick: myNick, playerId: myId, roomCode: data.roomCode });
+    } else {
+        localStorage.removeItem('playerRoom');
+        myRoom = '';
+    }
+});
+
+socket.on('disconnect', () => setLoading(true, 'Переподключение...'));
+socket.on('loading', data => setLoading(data.show, data.msg || ''));
+socket.on('error', data => showNotification('⚠ ' + data.msg, 'bg-red-800'));
+
+// ─── ЛОББИ ────
+socket.on('joined_lobby', data => {
+    isHost = data.is_host;
+    myNick = data.nick;
+    myRoom = data.roomCode;
+    localStorage.setItem('playerRoom', myRoom);
+    showScreen('screen-lobby');
+    document.getElementById('room-info').innerHTML = `Код комнаты: <span class="gold font-bold text-2xl tracking-widest">${myRoom}</span>`;
+});
+
+socket.on('lobby_update', data => {
+    if (inGame) return;
+    showScreen('screen-lobby');
+    document.getElementById('room-info').innerHTML = `Код комнаты: <span class="gold font-bold text-2xl tracking-widest">${data.roomCode}</span>`;
+    const list = document.getElementById('players-list');
+    list.innerHTML = data.players.map(p => `
+        <div class="flex items-center gap-3 py-2 border-b border-gray-800 last:border-0">
+            <span class="text-xl">🕵️</span>
+            <span class="text-gray-200">${p}</span>
+            ${p === data.host ? '<span class="badge bg-yellow-900/50 text-yellow-400 border border-yellow-800 ml-auto">Хост</span>' : ''}
+        </div>`).join('');
+    isHost = (myNick === data.host);
+    document.getElementById('btn-start').classList.toggle('hidden', !isHost);
+    document.getElementById('settings-panel').classList.toggle('hidden', !isHost);
+    document.getElementById('waiting-panel').classList.toggle('hidden', isHost);
+});
+
+// ИСПРАВЛЕНО: ключи синхронизированы с бэкендом (time_per_question, rounds)
+socket.on('settings_updated', s => {
+    if (document.getElementById('settings-crime'))      document.getElementById('settings-crime').value      = s.crime_type || 'random';
+    if (document.getElementById('settings-difficulty')) document.getElementById('settings-difficulty').value = s.difficulty || 5;
+    if (document.getElementById('settings-time'))       document.getElementById('settings-time').value       = s.time_per_question || 45;
+    if (document.getElementById('settings-questions'))  document.getElementById('settings-questions').value  = s.questions_per_round || 4;
+    if (document.getElementById('settings-rounds'))     document.getElementById('settings-rounds').value     = s.rounds || 3;
+    const cb = document.getElementById('settings-spectators');
+    if (cb) cb.checked = s.allow_spectators !== false;
+});
+
+// ─── ИГРА: СТАРТ ────
+socket.on('game_started', data => {
+    inGame = true;
+    isSpectator = false;
+    myScore = 0;
+    clearChat();
+    stopCarousel();
+    syncScore();
+    showScreen('screen-game');
+    showNotification('🔍 Дело открыто!', 'bg-yellow-800');
+});
+
+// ─── ИГРА: НОВЫЙ РАУНД ────
+socket.on('round_started', data => {
+    stopCarousel();
+    document.getElementById('round-num').textContent  = data.round;
+    document.getElementById('round-max').textContent  = data.max_rounds;
+    document.getElementById('q-num').textContent      = '1';
+    document.getElementById('q-max').textContent      = data.questions_per_round;
+    document.getElementById('suspect-name').textContent  = data.suspect_name;
+    document.getElementById('suspect-role-badge').textContent = data.suspect_role;
+    document.getElementById('suspect-emoji').textContent = data.suspect_emoji || '🧑';
+    document.getElementById('suspect-desc').textContent  = data.suspect_desc;
+    document.getElementById('case-title').textContent    = data.case_title;
+    timerMax = data.time_per_question;
+    showScreen('screen-game');
+    const qArea = document.getElementById('question-area');
+    const specMsg = document.getElementById('spectator-msg');
+    if (isSpectator) {
+        qArea.classList.add('hidden');
+        specMsg.classList.remove('hidden');
+    } else {
+        qArea.classList.remove('hidden');
+        specMsg.classList.add('hidden');
+    }
+    if (data.revealed_clues) {
+        data.revealed_clues.forEach(rc => {
+            if (rc.published) {
+                if (!publicClues.some(c => c.id === rc.id))
+                    publicClues.push({ id: rc.id, title: rc.title, content: rc.content || '', publishedBy: rc.published_by || '' });
+            } else {
+                if (!myClues.some(c => c.id === rc.id))
+                    myClues.push({ id: rc.id, title: rc.title, content: rc.content || '', published: false });
+            }
+        });
+        updateAllCluesPanels();
+    }
+    showNotification(`Раунд ${data.round}: допрашиваем ${data.suspect_name}`, 'bg-yellow-800');
+});
+
+socket.on('question_phase', data => {
+    document.getElementById('q-num').textContent = data.question_num;
+    const inp = document.getElementById('question-input');
+    const btn = document.getElementById('question-btn');
+    inp.disabled = false; inp.value = '';
+    btn.disabled = false;
+    document.getElementById('waiting-answer-msg').classList.add('hidden');
+    startTimer(data.time);
+});
+
+socket.on('player_asked', data => {
+    showNotification(`${data.nick} задал вопрос`, 'bg-gray-700');
+    addToCarousel(data.nick, data.question);
+    if (data.nick === myNick) {
+        const log = document.getElementById('chat-log');
+        if (log) {
+            const div = document.createElement('div');
+            div.className = 'flex justify-end';
+            div.setAttribute('data-pending-nick', myNick);
+            const bubble = document.createElement('div');
+            bubble.className = 'chat-bubble-player px-4 py-2 max-w-xs md:max-w-sm';
+            bubble.innerHTML = `<div class="text-xs text-green-400 mb-1 uppercase tracking-wider">${myNick}</div><div class="text-gray-200 text-sm leading-relaxed">${data.question}</div>`;
+            div.appendChild(bubble);
+            log.appendChild(div);
+            log.scrollTop = log.scrollHeight;
+        }
+        document.getElementById('question-input').disabled = true;
+        document.getElementById('question-btn').disabled = true;
+        document.getElementById('waiting-answer-msg').classList.remove('hidden');
+    }
+});
+
+socket.on('suspect_answer', data => {
+    document.getElementById('waiting-answer-msg').classList.add('hidden');
+    stopCarousel();
+    clearInterval(timerInterval);
+    const log = document.getElementById('chat-log');
+    if (!log) return;
+    const pending = log.querySelector('[data-pending-nick]');
+    if (pending) pending.remove();
+    appendChat(null, `Раунд ${data.round}`, 'divider');
+    const questions = data.questions || {};
+    const suspectName = data.suspect_name || 'Подозреваемый';
+    const fullAnswer = data.answer || 'Нет ответа';
+    if (Object.keys(questions).length === 0) {
+        appendChat(suspectName, fullAnswer, 'ai');
+        if (data.hint) {
+            const hintDiv = document.createElement('div');
+            hintDiv.className = 'text-center text-yellow-700 text-xs italic py-2 px-4';
+            hintDiv.textContent = `💡 ${data.hint}`;
+            log.appendChild(hintDiv);
+            log.scrollTop = log.scrollHeight;
+        }
+        const scores = data.scores || {};
+        if (scores[myNick] !== undefined) {
+            myScore += scores[myNick];
+            syncScore();
+            if (scores[myNick] > 0) showNotification(`+${scores[myNick]} очков!`, 'bg-green-800');
+        }
+        if (data.caught && data.caught.includes(myNick)) showNotification('🎯 Вы поймали на противоречии!', 'bg-yellow-700');
+        return;
+    }
+    // ИСПРАВЛЕНО: split('\n') вместо split('\\n')
+    const answerMap = {};
+    const answerLines = fullAnswer.split('\n');
+    let currentNick = null;
+    let currentLines = [];
+    const regex = /^\[?([^:\]]+)\]?:\s*(.+)/;
+    for (const line of answerLines) {
+        const match = line.match(regex);
+        if (match) {
+            if (currentNick) answerMap[currentNick] = (answerMap[currentNick] || '') + currentLines.join('\n').trim();
+            currentNick = match[1].trim();
+            currentLines = [match[2].trim()];
+        } else if (currentNick && line.trim()) {
+            currentLines.push(line.trim());
+        }
+    }
+    if (currentNick) answerMap[currentNick] = (answerMap[currentNick] || '') + currentLines.join('\n').trim();
+    for (const [nick, question] of Object.entries(questions)) {
+        appendChat(nick, question, 'player');
+        let answer = answerMap[nick];
+        if (!answer) {
+            for (const [ansNick, ansText] of Object.entries(answerMap)) {
+                if (ansNick.toLowerCase().includes(nick.toLowerCase()) || nick.toLowerCase().includes(ansNick.toLowerCase())) {
+                    answer = ansText;
+                    break;
+                }
+            }
+        }
+        if (!answer) answer = fullAnswer;
+        appendChat(suspectName, answer, 'ai');
+    }
+    if (data.hint) {
+        const hintDiv = document.createElement('div');
+        hintDiv.className = 'text-center text-yellow-700 text-xs italic py-2 px-4';
+        hintDiv.textContent = `💡 ${data.hint}`;
+        log.appendChild(hintDiv);
+        log.scrollTop = log.scrollHeight;
+    }
+    const scores = data.scores || {};
+    if (scores[myNick] !== undefined) {
+        myScore += scores[myNick];
+        syncScore();
+        if (scores[myNick] > 0) showNotification(`+${scores[myNick]} очков!`, 'bg-green-800');
+    }
+    if (data.caught && data.caught.includes(myNick)) showNotification('🎯 Вы поймали на противоречии!', 'bg-yellow-700');
+});
+
+socket.on('question_result', data => {
+    const delta = data.scores_delta || {};
+    if (delta[myNick]) {
+        myScore += delta[myNick];
+        syncScore();
+        if (delta[myNick] > 0) showNotification(`+${delta[myNick]} очков за вопрос!`, 'bg-green-800');
+    }
+    updateLiveScores(data.all_scores || {});
+});
+
+// ДОБАВЛЕНО: обработчик chat_message (для реконнекта)
+socket.on('chat_message', data => {
+    if (!data) return;
+    if (data.type === 'question') {
+        appendChat(data.nick, data.text, 'player');
+    } else if (data.type === 'answer') {
+        appendChat(data.nick, data.text, 'ai');
+    }
+});
+
+// ДОБАВЛЕНО: обработчик round_update (для реконнекта)
+socket.on('round_update', data => {
+    if (!data) return;
+    document.getElementById('round-num').textContent = data.round || '';
+    document.getElementById('round-max').textContent = data.max_rounds || '';
+    if (data.time) startTimer(data.time);
+});
+
+// ─── ГОЛОСОВАНИЕ (ФИНАЛЬНОЕ) ────
+socket.on('voting_phase', data => {
+    selectedSuspect = null;
+    showScreen('screen-vote');
+    document.getElementById('vote-round-num').textContent = data.round || '';
+    document.getElementById('vote-results').classList.add('hidden');
+    document.getElementById('vote-btn').disabled = true;
+    const grid = document.getElementById('suspects-grid');
+    const suspects = data.suspects || [{ name: data.suspect_name, role: '', emoji: '🕵️', desc: '' }];
+    grid.innerHTML = suspects.map((s, i) => `
+        <div class="vote-card paper-card p-4 border border-gray-700 rounded-lg" onclick="selectSuspect(${i}, '${s.name.replace(/'/g,"\\'")}')">
+            <div class="text-4xl text-center mb-2">${s.emoji || '🧑'}</div>
+            <div class="text-center font-bold gold">${s.name}</div>
+            <div class="text-center text-gray-500 text-xs uppercase tracking-wider mt-1">${s.role}</div>
+            <div class="text-gray-400 text-xs mt-2 leading-relaxed">${s.desc}</div>
+        </div>`).join('');
+    startTimer(data.time || 90, 'timer-bar', 'vote-timer');
+    showNotification('🗳 Время голосовать!', 'bg-yellow-800');
+});
+
+socket.on('vote_results', data => {
+    clearInterval(timerInterval);
+    document.getElementById('vote-results').classList.remove('hidden');
+    let html = '';
+    const votes = data.votes || {};
+    const total = Object.values(votes).reduce((a,b) => a+b, 0) || 1;
+    Object.entries(votes).forEach(([name, cnt]) => {
+        const pct = Math.round((cnt / total) * 100);
+        const isGuilty = name === data.guilty;
+        html += `<div class="mb-3">
+            <div class="flex justify-between text-sm mb-1">
+                <span class="${isGuilty ? 'gold font-bold' : 'text-gray-400'}">${name} ${isGuilty ? '⚖️ ВИНОВЕН' : ''}</span>
+                <span class="text-gray-500">${cnt} голос(а)</span>
+            </div>
+            <div class="w-full bg-gray-800 rounded h-2">
+                <div class="h-2 rounded ${isGuilty ? 'bg-yellow-500' : 'bg-gray-600'}" style="width:${pct}%"></div>
+            </div>
+        </div>`;
+    });
+    if (data.correct_voters && data.correct_voters.length) html += `<p class="text-green-400 mt-3 text-sm">✓ Угадали: ${data.correct_voters.join(', ')}</p>`;
+    document.getElementById('vote-results-content').innerHTML = html;
+    const delta = data.scores_delta || {};
+    if (delta[myNick]) {
+        myScore += delta[myNick];
+        syncScore();
+        if (delta[myNick] > 0) showNotification(`+${delta[myNick]} за верное обвинение!`, 'bg-green-800');
+    }
+    updateLiveScores(data.all_scores || {});
+});
+
+// ─── УЛИКИ: ВЫБОР ФАКТА ────
+socket.on('clue_selection_phase', data => {
+    currentClueVoteId = null;
+    const overlay = document.getElementById('clue-vote-overlay');
+    const listDiv = document.getElementById('clue-vote-list');
+    listDiv.innerHTML = data.clues.map(c => {
+        const owned = c.owned;
+        const canAfford = myScore >= (c.cost || 0);
+        const disabled = owned || !canAfford;
+        return `
+        <div class="clue-card paper-card p-3 border rounded ${owned ? 'opacity-40 cursor-not-allowed' : (!canAfford ? 'opacity-50 cursor-not-allowed' : 'border-gray-700')}"
+             data-id="${c.id}" data-cost="${c.cost || 0}"
+             ${!disabled ? `onclick="selectClue(${c.id})"` : ''}>
+            <div class="font-bold gold">${c.title}</div>
+            <div class="mt-1 flex gap-2 flex-wrap items-center">
+                ${(c.cost > 0) ? `<span class="clue-cost-badge">−${c.cost} очков</span>` : ''}
+                ${owned ? '<span style="color:#6b7280;font-size:0.7rem">✓ куплено</span>' : ''}
+                ${(!owned && !canAfford) ? '<span style="color:#9b3030;font-size:0.7rem">нет очков</span>' : ''}
+            </div>
+        </div>`;
+    }).join('');
+    overlay.classList.remove('hidden');
+    let timeLeft = data.time_left;
+    const timerSpan = document.getElementById('clue-vote-timer');
+    if (clueVoteTimer) clearInterval(clueVoteTimer);
+    clueVoteTimer = setInterval(() => {
+        timeLeft--;
+        timerSpan.innerText = `${timeLeft} сек`;
+        if (timeLeft <= 0) {
+            clearInterval(clueVoteTimer);
+            clueVoteTimer = null;
+            // Не выбирать автоматически — фаза завершится через clue_phase_ended
+        }
+    }, 1000);
+});
+
+socket.on('clue_revealed', data => {
+    const clue = data.clue;
+    if (!myClues.some(c => c.id === clue.id)) {
+        myClues.push({ ...clue, published: false });
+    } else {
+        const idx = myClues.findIndex(c => c.id === clue.id);
+        if (idx !== -1) myClues[idx].content = clue.content;
+    }
+    updateAllCluesPanels();
+    showNotification(`Получена улика: ${clue.title}`, 'bg-blue-800');
+});
+
+socket.on('clue_published', data => {
+    const clue = data.clue;
+    if (!publicClues.some(c => c.id === clue.id)) {
+        publicClues.push({ ...clue, publishedBy: data.published_by || '' });
+    }
+    const mine = myClues.find(c => c.id === clue.id);
+    if (mine) mine.published = true;
+    updateAllCluesPanels();
+    showNotification(`📢 ${data.published_by} поделился уликой: ${clue.title}`, 'bg-blue-900');
+});
+
+socket.on('clue_vote_update', data => {
+    // Опционально: подсветить, кто за что проголосовал
+});
+
+socket.on('score_update', data => {
+    myScore = data.points;
+    syncScore();
+    if (data.delta < 0) showNotification(`−${Math.abs(data.delta)} очков за улику`, 'bg-gray-700');
+});
+
+socket.on('clue_phase_ended', () => {
+    document.getElementById('clue-vote-overlay').classList.add('hidden');
+    if (clueVoteTimer) { clearInterval(clueVoteTimer); clueVoteTimer = null; }
+    // Сбрасываем wi-input на случай если был активен
+});
+
+// ─── КОНЕЦ ИГРЫ ────
+socket.on('game_end', data => {
+    inGame = false;
+    clearInterval(timerInterval);
+    myClues = [];
+    publicClues = [];
+    updateAllCluesPanels();
+    stopCarousel();
+    setLoading(false);
+    showScreen('screen-end');
+    const isSolved = data.solved;
+    document.getElementById('end-emoji').textContent = isSolved ? '🏆' : '💀';
+    document.getElementById('end-verdict').textContent = isSolved ? 'Дело раскрыто! Детективы победили!' : 'Преступник ушёл. ИИ победил.';
+    const caseReveal = `<div class="mb-3">${data.full_story || ''}</div><div class="italic text-yellow-600 border-t border-gray-700 pt-2 mt-2">«${data.suspect_reaction || ''}»</div>`;
+    document.getElementById('case-reveal').innerHTML = caseReveal;
+    let lb = '';
+    (data.leaderboard || []).forEach((p, i) => {
+        const medals = ['🥇','🥈','🥉'];
+        lb += `<div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
+            <span class="text-gray-300">${medals[i] || (i+1+'.')} ${p.nick}</span>
+            <span class="gold font-bold">${p.points} очков</span>
+        </div>`;
+    });
+    document.getElementById('leaderboard').innerHTML = lb;
+    isSpectator = false;
+});
+
+socket.on('you_are_spectator', () => {
+    isSpectator = true;
+    showNotification('👁 Вы наблюдатель', 'bg-gray-700');
+});
+
+socket.on('game_reset', () => {
+    inGame = false;
+    myScore = 0;
+    myClues = [];
+    publicClues = [];
+    updateAllCluesPanels();
+    clearInterval(timerInterval);
+    stopCarousel();
+    showScreen('screen-lobby');
+    showNotification('Новое дело готовится...', 'bg-yellow-800');
+});
+
+socket.on('lobby_exited', () => {
+    localStorage.removeItem('playerRoom');
+    myRoom = '';
+    inGame = false; isHost = false; isSpectator = false;
+    clearInterval(timerInterval);
+    stopCarousel();
+    showScreen('screen-main');
+    showNotification('Вы вышли из лобби', 'bg-gray-700');
+});
+
+// ─── ФУНКЦИИ ЛОББИ ────
+function createLobby() {
+    if (!myNick) {
+        myNick = (prompt('Ваш псевдоним детектива?') || 'Детектив').slice(0,20);
+        localStorage.setItem('playerNick', myNick);
+    }
+    if (!myId) {
+        myId = generatePlayerId();
+        localStorage.setItem('playerId', myId);
+    }
+    let code = prompt('Код комнаты (4 цифры) или пусто для генерации', '') || '';
+    if (!code) code = String(Math.floor(1000 + Math.random() * 9000));
+    // ИСПРАВЛЕНО: ^\d{4}$ вместо ^\\d{4}$
+    if (!/^\d{4}$/.test(code)) { alert('Код — 4 цифры'); return; }
+    myRoom = code;
+    localStorage.setItem('playerRoom', myRoom);
+    socket.emit('create_lobby', { nick: myNick, playerId: myId, roomCode: myRoom });
+}
+
+function joinLobby() {
+    if (!myNick) {
+        myNick = (prompt('Ваш псевдоним детектива?') || 'Детектив').slice(0,20);
+        localStorage.setItem('playerNick', myNick);
+    }
+    if (!myId) {
+        myId = generatePlayerId();
+        localStorage.setItem('playerId', myId);
+    }
+    const code = (prompt('Введите код комнаты (4 цифры)') || '').trim();
+    // ИСПРАВЛЕНО: ^\d{4}$ вместо ^\\d{4}$
+    if (!/^\d{4}$/.test(code)) { alert('Код — 4 цифры'); return; }
+    myRoom = code;
+    localStorage.setItem('playerRoom', myRoom);
+    socket.emit('join_lobby', { nick: myNick, playerId: myId, roomCode: myRoom });
+}
+
+// ИСПРАВЛЕНО: ключи time_per_question и rounds совпадают с бэкендом
+function startGame() {
+    if (!isHost) return;
+    socket.emit('start_game', {
+        crime_type:          document.getElementById('settings-crime').value,
+        difficulty:          parseInt(document.getElementById('settings-difficulty').value) || 5,
+        time_per_question:   parseInt(document.getElementById('settings-time').value) || 45,
+        questions_per_round: parseInt(document.getElementById('settings-questions').value) || 4,
+        rounds:              parseInt(document.getElementById('settings-rounds').value) || 3,
+        allow_spectators:    document.getElementById('settings-spectators').checked
+    });
+}
+
+function restartGame() { socket.emit('restart_game'); }
+
+function exitLobby() {
+    if (confirm('Выйти из лобби?')) socket.emit('exit_lobby');
+}
+
+// ─── ФУНКЦИИ ИГРЫ ────
+function sendQuestion() {
+    const inp = document.getElementById('question-input');
+    const q = inp.value.trim();
+    if (!q || isSpectator) return;
+    socket.emit('submit_question', { question: q });
+    inp.disabled = true;
+    document.getElementById('question-btn').disabled = true;
+}
+
+function selectSuspect(idx, name) {
+    selectedSuspect = name;
+    document.querySelectorAll('.vote-card').forEach((c, i) => c.classList.toggle('selected', i === idx));
+    document.getElementById('vote-btn').disabled = false;
+}
+
+function submitVote() {
+    if (!selectedSuspect) return;
+    socket.emit('submit_vote', { suspect: selectedSuspect });
+    document.getElementById('vote-btn').disabled = true;
+    showNotification(`Обвинение предъявлено: ${selectedSuspect}`, 'bg-yellow-800');
+}
+
+function updateLiveScores(scores) {
+    const el = document.getElementById('live-scores-list');
+    if (!el) return;
+    const sorted = Object.entries(scores).sort((a,b) => b[1]-a[1]);
+    el.innerHTML = sorted.map(([nick, pts]) => `<div class="flex items-center gap-2 bg-black/30 px-3 py-1 rounded"><span class="text-gray-300 text-sm">${nick}</span><span class="gold text-sm font-bold">${pts}</span></div>`).join('');
+}
+
+// ─── НАСТРОЙКИ (debounce) ────
+function emitSettings() {
+    if (!isHost) return;
+    // ИСПРАВЛЕНО: ключи time_per_question и rounds совпадают с бэкендом
+    socket.emit('update_settings', {
+        crime_type:          document.getElementById('settings-crime').value,
+        difficulty:          parseInt(document.getElementById('settings-difficulty').value) || 5,
+        time_per_question:   parseInt(document.getElementById('settings-time').value) || 45,
+        questions_per_round: parseInt(document.getElementById('settings-questions').value) || 4,
+        rounds:              parseInt(document.getElementById('settings-rounds').value) || 3,
+        allow_spectators:    document.getElementById('settings-spectators').checked
+    });
+}
+
+const debouncedSettings = debounce(emitSettings, 2500);
+['settings-crime','settings-difficulty','settings-time','settings-questions','settings-rounds','settings-spectators'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', debouncedSettings);
+    if (el && el.type === 'number') el.addEventListener('input', debouncedSettings);
+});
+
+document.getElementById('question-input').addEventListener('keydown', e => { if (e.key === 'Enter') sendQuestion(); });
+
+// ─── МИНИ-ИГРА: ПОИСК ЛУПОЙ ────
+let mgState = null;
+
+function showMinigame(data) {
+    if (isSpectator) return;
+    document.getElementById('minigame-overlay').classList.remove('hidden');
+    document.getElementById('mg-total-count').textContent = data.items.length;
+    document.getElementById('mg-found-count').textContent = '0';
+    document.getElementById('mg-progress-bar').style.width = '0%';
+    document.getElementById('mg-found-items').innerHTML = '';
+    startMagnifyingGame(data.grid, data.items, data.lens_size, data.duration);
+}
+
+function hideMinigame() {
+    document.getElementById('minigame-overlay').classList.add('hidden');
+    if (!mgState) return;
+    clearInterval(mgState.timer);
+    cancelAnimationFrame(mgState.animFrame);
+    const canvas = document.getElementById('mg-canvas');
+    canvas.removeEventListener('mousemove', mgState.onMouseMove);
+    canvas.removeEventListener('click', mgState.onClick);
+    canvas.removeEventListener('touchmove', mgState.onTouchMove);
+    canvas.removeEventListener('touchend', mgState.onTouchEnd);
+    mgState = null;
+}
+
+function startMagnifyingGame(grid, items, lensSize, duration) {
+    const canvas = document.getElementById('mg-canvas');
+    const ctx = canvas.getContext('2d');
+    const wrapper = document.getElementById('mg-canvas-wrapper');
+
+    const maxW = Math.min(wrapper.clientWidth || 480, 520);
+    const cellSize = Math.floor(maxW / Math.max(grid.cols, grid.rows));
+    canvas.width  = cellSize * grid.cols;
+    canvas.height = cellSize * grid.rows;
+    const lensRadius = (lensSize * cellSize) + cellSize * 0.6;
+
+    const foundItems = new Set();
+    let mouseX = -9999, mouseY = -9999;
+    let timeLeft = duration;
+
+    const timerEl = document.getElementById('mg-timer');
+    timerEl.textContent = timeLeft;
+
+    const EMOJI_MAP = [
+        ['окурок','🚬'],['сигарет','🚬'],['отпечаток','👆'],
+        ['следы','👣'],['след','👣'],['записк','📝'],['письм','✉️'],
+        ['нитк','🧵'],['кровь','🩸'],['пятно','🔴'],['волос','🦱'],
+        ['ключ','🔑'],['монет','🪙'],['перч','🧤'],['стакан','🥃'],
+        ['бутылк','🍾'],['нож','🔪'],['пистолет','🔫'],['телефон','📱'],
+        ['часы','⌚'],['бумаг','📄'],['стекл','🔮'],
+    ];
+    function getEmoji(name) {
+        const n = (name || '').toLowerCase();
+        for (const [kw, em] of EMOJI_MAP) if (n.includes(kw)) return em;
+        return '🔍';
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const now = Date.now();
+        const pulse = 0.5 + 0.5 * Math.sin(now / 400);
+
+        for (let r = 0; r < grid.rows; r++) {
+            for (let c = 0; c < grid.cols; c++) {
+                const x = c * cellSize, y = r * cellSize;
+                const cx = x + cellSize / 2, cy = y + cellSize / 2;
+                const dist = Math.sqrt((cx - mouseX) ** 2 + (cy - mouseY) ** 2);
+                const inLens = dist < lensRadius;
+                const noise = ((r * 7 + c * 13) % 11) * 2;
+
+                // Cell background
+                if (inLens) {
+                    ctx.fillStyle = `rgb(${32 + noise},${28 + noise},${18 + noise})`;
+                } else {
+                    ctx.fillStyle = `rgb(${11 + noise >> 1},${10 + noise >> 1},${7 + noise >> 1})`;
+                }
+                ctx.fillRect(x, y, cellSize, cellSize);
+
+                // Grid lines
+                ctx.strokeStyle = inLens ? '#252018' : '#131110';
+                ctx.lineWidth = 0.5;
+                ctx.strokeRect(x, y, cellSize, cellSize);
+
+                const item = items.find(i => i.row === r && i.col === c);
+                if (!item) continue;
+
+                const emojiSize = Math.floor(cellSize * 0.44);
+                const labelSize = Math.max(8, Math.floor(cellSize * 0.14));
+                const shortName = item.name.length > 9 ? item.name.slice(0, 8) + '…' : item.name;
+
+                if (foundItems.has(item.id)) {
+                    ctx.fillStyle = 'rgba(28,55,22,0.9)';
+                    ctx.fillRect(x + 1, y + 1, cellSize - 2, cellSize - 2);
+                    ctx.font = `${emojiSize}px serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(getEmoji(item.name), cx, cy - 5);
+                    ctx.font = `${labelSize}px Oswald, sans-serif`;
+                    ctx.fillStyle = '#6fcf6f';
+                    ctx.fillText(shortName, cx, y + cellSize - 6);
+                } else if (inLens) {
+                    // Pulsing gold border
+                    ctx.fillStyle = 'rgba(38,32,14,0.95)';
+                    ctx.fillRect(x + 1, y + 1, cellSize - 2, cellSize - 2);
+                    ctx.strokeStyle = `rgba(201,168,76,${0.4 + 0.4 * pulse})`;
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(x + 2, y + 2, cellSize - 4, cellSize - 4);
+                    ctx.font = `${emojiSize}px serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(getEmoji(item.name), cx, cy - 5);
+                    ctx.font = `${labelSize}px Oswald, sans-serif`;
+                    ctx.fillStyle = `rgba(201,168,76,${0.7 + 0.3 * pulse})`;
+                    ctx.fillText(shortName, cx, y + cellSize - 6);
+                }
+            }
+        }
+
+        // Magnifying glass
+        if (mouseX > -100) {
+            ctx.save();
+            // Lens tint
+            const grad = ctx.createRadialGradient(mouseX, mouseY, 0, mouseX, mouseY, lensRadius);
+            grad.addColorStop(0, 'rgba(201,168,76,0.06)');
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(mouseX, mouseY, lensRadius, 0, Math.PI * 2);
+            ctx.fill();
+            // Ring
+            ctx.strokeStyle = `rgba(201,168,76,${0.6 + 0.2 * pulse})`;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.arc(mouseX, mouseY, lensRadius, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            // Handle
+            const ang = Math.PI * 0.72;
+            const hx1 = mouseX + Math.cos(ang) * lensRadius;
+            const hy1 = mouseY + Math.sin(ang) * lensRadius;
+            const hx2 = mouseX + Math.cos(ang) * (lensRadius + 14);
+            const hy2 = mouseY + Math.sin(ang) * (lensRadius + 14);
+            ctx.strokeStyle = 'rgba(201,168,76,0.55)';
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(hx1, hy1);
+            ctx.lineTo(hx2, hy2);
+            ctx.stroke();
+            // Center dot
+            ctx.fillStyle = 'rgba(201,168,76,0.35)';
+            ctx.beginPath();
+            ctx.arc(mouseX, mouseY, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        mgState.animFrame = requestAnimationFrame(draw);
+    }
+
+    function getCanvasPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const sx = canvas.width / rect.width;
+        const sy = canvas.height / rect.height;
+        return [(e.clientX - rect.left) * sx, (e.clientY - rect.top) * sy];
+    }
+
+    function tryFind(px, py) {
+        const col = Math.floor(px / cellSize);
+        const row = Math.floor(py / cellSize);
+        if (row < 0 || row >= grid.rows || col < 0 || col >= grid.cols) return;
+        const cx = col * cellSize + cellSize / 2;
+        const cy = row * cellSize + cellSize / 2;
+        if (Math.sqrt((cx - mouseX) ** 2 + (cy - mouseY) ** 2) >= lensRadius) return;
+        const item = items.find(i => i.row === row && i.col === col && !foundItems.has(i.id));
+        if (item) {
+            foundItems.add(item.id);
+            socket.emit('minigame_action', { item_id: item.id });
+        }
+    }
+
+    const onMouseMove = e => { [mouseX, mouseY] = getCanvasPos(e); };
+    const onClick     = e => { if (mgState) tryFind(...getCanvasPos(e)); };
+    const onTouchMove = e => { e.preventDefault(); const t = e.touches[0]; [mouseX, mouseY] = getCanvasPos(t); };
+    const onTouchEnd  = e => { e.preventDefault(); const t = e.changedTouches[0]; tryFind(...getCanvasPos(t)); };
+
+    canvas.addEventListener('mousemove', onMouseMove);
+    canvas.addEventListener('click', onClick);
+    canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+    canvas.addEventListener('touchend', onTouchEnd, { passive: false });
+
+    const timer = setInterval(() => {
+        if (!mgState) return;
+        timeLeft--;
+        timerEl.textContent = timeLeft;
+        if (timeLeft <= 5) timerEl.style.color = '#ef4444';
+        if (timeLeft <= 0) clearInterval(timer);
+    }, 1000);
+
+    mgState = { grid, items, lensSize, duration, foundItems, timer, animFrame: null, onMouseMove, onClick, onTouchMove, onTouchEnd };
+    draw();
+}
+
+socket.on('minigame_start', data => {
+    showMinigame(data);
+    showNotification('🔍 Осмотр места преступления!', 'bg-blue-900');
+});
+
+socket.on('minigame_end', data => {
+    document.getElementById('mg-timer').style.color = '';
+    hideMinigame();
+    const msgs = { all_found: '✅ Все улики найдены!', timeout: '⏰ Время осмотра истекло', skipped: 'Осмотр пропущен' };
+    showNotification(msgs[data.reason] || 'Осмотр завершён', 'bg-gray-700');
+});
+
+// ─── СВИДЕТЕЛИ: ЛЕВАЯ ПАНЕЛЬ ────
+let myWitnesses = [];
+
+function updateWitnessPanel() {
+    const list  = document.getElementById('my-witnesses-list');
+    const empty = document.getElementById('my-witnesses-empty');
+    if (!list) return;
+    if (myWitnesses.length === 0) {
+        list.innerHTML = '';
+        if (empty) empty.classList.remove('hidden');
+        return;
+    }
+    if (empty) empty.classList.add('hidden');
+    list.innerHTML = myWitnesses.map(w => `
+        <div class="witness-item ${w.public ? 'public' : ''}">
+            <div style="color:#a8d8b8;line-height:1.3">👤 ${w.name}</div>
+            <div style="color:#6b7280;font-size:0.65rem">${w.role}</div>
+            <div class="flex gap-1 mt-1">
+                ${interrogatedWitnessIds.has(w.id)
+                    ? '<span class="witness-btn" style="opacity:0.4;cursor:default;pointer-events:none">✓ Опрошен</span>'
+                    : `<span class="witness-btn witness-btn-interrogate" onclick="openWitnessInterrogation(${w.id})">🗣 Опросить</span>`}
+                ${!w.public ? `<span class="witness-btn witness-btn-reveal" onclick="revealWitness(${w.id})">📢 Раскрыть</span>` : '<span style="color:#4a6a50;font-size:0.65rem">✓ публичный</span>'}
+            </div>
+        </div>`).join('');
+}
+
+function openWitnessInterrogation(witnessId) {
+    socket.emit('start_witness_interrogation', { witness_id: witnessId });
+}
+
+function revealWitness(witnessId) {
+    if (!confirm('Раскрыть свидетеля всем детективам?')) return;
+    socket.emit('publish_witness', { witness_id: witnessId });
+}
+
+socket.on('witness_unlocked', data => {
+    if (!myWitnesses.some(w => w.id === data.id)) {
+        myWitnesses.push({ id: data.id, name: data.name, role: data.role, desc: data.desc, public: false });
+    }
+    updateWitnessPanel();
+    showNotification(`👤 Получен свидетель: ${data.name}`, 'bg-emerald-800');
+});
+
+socket.on('witness_available', data => {
+    showNotification(`${data.winner_nick} получил свидетеля`, 'bg-gray-700');
+});
+
+socket.on('witness_published', data => {
+    const w = myWitnesses.find(x => x.id === data.id);
+    if (w) w.public = true;
+    updateWitnessPanel();
+    showNotification(`📢 ${data.published_by} раскрыл свидетеля: ${data.name}`, 'bg-emerald-900');
+    // Если этот свидетель теперь публичный и мы не владелец — добавим в список
+    if (!myWitnesses.some(x => x.id === data.id)) {
+        myWitnesses.push({ id: data.id, name: data.name, role: data.role, desc: data.desc, public: true });
+        updateWitnessPanel();
+    }
+});
+
+// Сброс свидетелей при конце игры
+const _origGameEnd = socket._callbacks && socket._callbacks['game_end'];
+socket.on('game_end', () => { myWitnesses = []; updateWitnessPanel(); });
+socket.on('game_reset', () => { myWitnesses = []; updateWitnessPanel(); });
+
+// ─── ТЕЛЕФОННАЯ МИНИ-ИГРА ────
+let phoneState = null;
+
+socket.on('phone_minigame_start', data => {
+    if (isSpectator) return;
+    const nums = data.numbers || [];
+    let currentIdx = 0, score = 0, timeLeft = data.duration || 30;
+    phoneState = { nums, currentIdx, score, timer: null };
+
+    document.getElementById('phone-minigame-overlay').classList.remove('hidden');
+    document.getElementById('phone-total').textContent = nums.length;
+    document.getElementById('phone-score').textContent = '0';
+    document.getElementById('phone-scoreboard').innerHTML = '';
+
+    const display = document.getElementById('phone-number-display');
+    const input   = document.getElementById('phone-input');
+    const timerEl = document.getElementById('phone-timer');
+
+    display.textContent = nums[0] || '';
+    input.value = '';
+    input.disabled = false;
+    input.className = input.className.replace(/\s*(correct|wrong)/g, '');
+    input.focus();
+    timerEl.textContent = timeLeft;
+
+    function advance() {
+        currentIdx++;
+        phoneState.currentIdx = currentIdx;
+        if (currentIdx < nums.length) {
+            display.textContent = nums[currentIdx];
+            input.value = '';
+            input.className = input.className.replace(/\s*(correct|wrong)/g, '');
+        } else {
+            input.disabled = true;
+            display.textContent = '✅ Все номера набраны!';
+        }
+    }
+
+    input.oninput = () => {
+        if (currentIdx >= nums.length) return;
+        const expected = nums[currentIdx].replace(/\D/g, '');
+        const actual   = input.value.replace(/\D/g, '');
+        if (actual === expected) {
+            input.classList.add('correct');
+            socket.emit('phone_answer', { index: currentIdx, value: input.value });
+            setTimeout(advance, 200);
+        }
+    };
+
+    input.onkeydown = e => {
+        if (e.key === 'Backspace') return;
+    };
+
+    phoneState.timer = setInterval(() => {
+        timeLeft--;
+        timerEl.textContent = timeLeft;
+        if (timeLeft <= 5) timerEl.style.color = '#ef4444';
+        if (timeLeft <= 0) {
+            clearInterval(phoneState.timer);
+            input.disabled = true;
+        }
+    }, 1000);
+
+    showNotification('📞 Обзвон свидетелей!', 'bg-emerald-900');
+});
+
+socket.on('phone_answer_ok', data => {
+    if (phoneState) {
+        phoneState.score = data.score;
+        document.getElementById('phone-score').textContent = data.score;
+    }
+});
+
+socket.on('phone_answer_wrong', () => {
+    const input = document.getElementById('phone-input');
+    input.classList.add('wrong');
+    setTimeout(() => input.classList.remove('wrong'), 400);
+});
+
+socket.on('phone_minigame_end', data => {
+    timerEl_phone_cleanup();
+    document.getElementById('phone-minigame-overlay').classList.add('hidden');
+    if (phoneState) { clearInterval(phoneState.timer); phoneState = null; }
+    const scores = data.scores || {};
+    const board  = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+    showNotification(`📞 Обзвон завершён! Лучший: ${board[0]?.[0] || '—'} (${board[0]?.[1] || 0})`, 'bg-emerald-800');
+});
+
+function timerEl_phone_cleanup() {
+    const el = document.getElementById('phone-timer');
+    if (el) el.style.color = '';
+}
+
+// ─── ДОПРОС СВИДЕТЕЛЯ ────
+let witnessCanSee = false;
+const interrogatedWitnessIds = new Set();
+
+socket.on('witness_interrogation_started', data => {
+    witnessCanSee = !!data.you_can_see;
+    if (data.you_can_see && data.witness_id != null) {
+        interrogatedWitnessIds.add(data.witness_id);
+        updateWitnessPanel();
+    }
+    // Останавливаем визуальный таймер раунда — бэкенд заморозит его тоже
+    clearInterval(timerInterval);
+    document.getElementById('witness-overlay').classList.remove('hidden');
+
+    if (data.you_can_see) {
+        document.getElementById('witness-chat-panel').classList.remove('hidden');
+        document.getElementById('witness-code-panel').classList.add('hidden');
+        document.getElementById('wi-name').textContent  = data.name || '';
+        document.getElementById('wi-role').textContent  = data.role || '';
+        document.getElementById('wi-desc').textContent  = data.desc || '';
+        document.getElementById('wi-round').textContent = `1/${data.max_rounds}`;
+        document.getElementById('witness-chat-log').innerHTML = '';
+        document.getElementById('wi-question-area').classList.add('hidden');
+        document.getElementById('wi-waiting-msg').classList.add('hidden');
+        document.getElementById('wi-watching-msg').classList.add('hidden');
+    } else {
+        document.getElementById('witness-chat-panel').classList.add('hidden');
+        document.getElementById('witness-code-panel').classList.remove('hidden');
+        document.getElementById('wi-interrogator-name').textContent = data.interrogator || '';
+        document.getElementById('code-guess-area').classList.remove('hidden');
+        document.getElementById('code-used-msg').classList.add('hidden');
+        document.getElementById('code-wrong-msg').classList.add('hidden');
+        renderCodePhrase(data.code_masked || '');
+    }
+    showNotification(`🗣 Начат допрос свидетеля`, 'bg-emerald-800');
+});
+
+function renderCodePhrase(masked) {
+    const container = document.getElementById('code-phrase-display');
+    container.innerHTML = '';
+    for (const ch of masked) {
+        const span = document.createElement('span');
+        if (ch === ' ') {
+            span.className = 'code-char space';
+        } else if (ch === '_') {
+            span.className = 'code-char hidden';
+            span.textContent = '?';
+        } else {
+            span.className = 'code-char';
+            span.textContent = ch;
+        }
+        container.appendChild(span);
+    }
+}
+
+socket.on('witness_question_phase', data => {
+    document.getElementById('wi-round').textContent = `${data.round}/${data.max_rounds}`;
+    if (witnessCanSee) {
+        const qArea   = document.getElementById('wi-question-area');
+        const inp     = document.getElementById('wi-input');
+        const sendBtn = document.getElementById('wi-send-btn');
+        qArea.classList.remove('hidden');
+        inp.value    = '';
+        inp.disabled = false;        // ← был забыт этот сброс
+        sendBtn.disabled = false;
+        document.getElementById('wi-waiting-msg').classList.add('hidden');
+        document.getElementById('wi-watching-msg').classList.add('hidden');
+        inp.focus();
+    }
+});
+
+socket.on('witness_player_asked', data => {
+    if (!witnessCanSee) return;
+    appendWitnessChat(data.nick, data.question, 'player');
+    if (data.nick === myNick) {
+        document.getElementById('wi-question-area').classList.add('hidden');
+        document.getElementById('wi-waiting-msg').classList.remove('hidden');
+    }
+});
+
+socket.on('witness_answer', data => {
+    if (!witnessCanSee) return;
+    document.getElementById('wi-waiting-msg').classList.add('hidden');
+
+    const questions   = data.questions || {};
+    const fullAnswer  = data.answer || '';
+    const witnessName = data.name;
+
+    // Парсим ответ по никам (та же логика, что у suspect_answer)
+    const answerMap  = {};
+    const lines      = fullAnswer.split('\n');
+    const regex      = /^\[?([^:\]]+)\]?:\s*(.+)/;
+    let curNick = null, curLines = [];
+    for (const line of lines) {
+        const m = line.match(regex);
+        if (m) {
+            if (curNick) answerMap[curNick] = curLines.join('\n').trim();
+            curNick = m[1].trim(); curLines = [m[2].trim()];
+        } else if (curNick && line.trim()) {
+            curLines.push(line.trim());
+        }
+    }
+    if (curNick) answerMap[curNick] = curLines.join('\n').trim();
+
+    if (Object.keys(questions).length === 0) {
+        appendWitnessChat(witnessName, fullAnswer, 'ai');
+        return;
+    }
+
+    for (const [nick] of Object.entries(questions)) {
+        // Находим ответ для этого ника (нечёткое совпадение)
+        let answer = answerMap[nick];
+        if (!answer) {
+            for (const [ansNick, ansText] of Object.entries(answerMap)) {
+                if (ansNick.toLowerCase().includes(nick.toLowerCase()) ||
+                    nick.toLowerCase().includes(ansNick.toLowerCase())) {
+                    answer = ansText; break;
+                }
+            }
+        }
+        appendWitnessChat(witnessName, answer || fullAnswer, 'ai');
+    }
+});
+
+socket.on('witness_interrogation_ended', data => {
+    document.getElementById('witness-overlay').classList.add('hidden');
+    if (data.code_phrase) {
+        showNotification(`🔐 Кодовая фраза была: ${data.code_phrase}`, 'bg-gray-700');
+    }
+    // Возобновляем таймер раунда с оставшимся временем
+    if (data.remaining_time > 0) {
+        startTimer(data.remaining_time);
+    }
+});
+
+socket.on('witness_code_correct', data => {
+    witnessCanSee = true;
+    document.getElementById('witness-code-panel').classList.add('hidden');
+    document.getElementById('witness-chat-panel').classList.remove('hidden');
+    document.getElementById('wi-name').textContent = data.name || 'Свидетель';
+    document.getElementById('wi-watching-msg').classList.remove('hidden');
+    // Показываем историю чата
+    const log = document.getElementById('witness-chat-log');
+    log.innerHTML = '';
+    for (const m of (data.chat_log || [])) {
+        if (m.role === 'user') {
+            log.innerHTML += `<div class="text-gray-400 text-xs italic py-1">${m.content}</div>`;
+        } else if (m.role === 'assistant') {
+            appendWitnessChat(data.name, m.content, 'ai');
+        }
+    }
+    if (!myWitnesses.some(w => w.id === data.witness_id)) {
+        myWitnesses.push({ id: data.witness_id, name: data.name, role: '', desc: '', public: false });
+        updateWitnessPanel();
+    }
+    showNotification('🔓 Код верный! Вы подключились к допросу.', 'bg-emerald-700');
+});
+
+socket.on('witness_code_wrong', () => {
+    document.getElementById('code-guess-area').classList.add('hidden');
+    document.getElementById('code-wrong-msg').classList.remove('hidden');
+    showNotification('❌ Неверная кодовая фраза', 'bg-red-800');
+});
+
+function appendWitnessChat(who, text, type) {
+    const log = document.getElementById('witness-chat-log');
+    if (!log) return;
+    const isAI = (type === 'ai');
+    const div = document.createElement('div');
+    div.className = 'flex ' + (isAI ? 'justify-start' : 'justify-end');
+    const bubble = document.createElement('div');
+    bubble.className = (isAI
+        ? 'bg-emerald-950 border border-emerald-900'
+        : 'bg-teal-950 border border-teal-900')
+        + ' rounded-xl px-3 py-2 max-w-xs text-sm';
+    bubble.innerHTML = `<div class="text-xs mb-0.5 uppercase tracking-wider ${isAI ? 'text-emerald-400' : 'text-teal-400'}">${who}</div><div class="text-gray-200 leading-relaxed">${text}</div>`;
+    div.appendChild(bubble);
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+}
+
+function sendWitnessQuestion() {
+    const inp = document.getElementById('wi-input');
+    const q   = inp.value.trim();
+    if (!q) return;
+    socket.emit('submit_witness_question', { question: q });
+    document.getElementById('wi-send-btn').disabled = true;
+    inp.disabled = true;
+}
+
+function submitCodeGuess() {
+    const guess = document.getElementById('code-input').value.trim();
+    if (!guess) return;
+    socket.emit('guess_code_phrase', { guess });
+    document.getElementById('code-guess-area').classList.add('hidden');
+    document.getElementById('code-used-msg').classList.remove('hidden');
+}
+
+// Добавить wi-input Enter
+document.addEventListener('DOMContentLoaded', () => {
+    const wi = document.getElementById('wi-input');
+    if (wi) wi.addEventListener('keydown', e => { if (e.key === 'Enter') sendWitnessQuestion(); });
+});
+
+socket.on('minigame_item_found', data => {
+    if (mgState) {
+        mgState.foundItems.add(data.item_id);
+        const total = parseInt(document.getElementById('mg-total-count').textContent) || 1;
+        const found = mgState.foundItems.size;
+        document.getElementById('mg-found-count').textContent = found;
+        document.getElementById('mg-progress-bar').style.width = Math.round((found / total) * 100) + '%';
+        const badge = document.createElement('span');
+        badge.className = 'mg-found-badge';
+        badge.textContent = `${data.found_by}: ${data.item_name} +${data.points_gained}`;
+        document.getElementById('mg-found-items').appendChild(badge);
+    }
+    showNotification(`${data.found_by} нашёл «${data.item_name}» +${data.points_gained} очков`, 'bg-blue-800');
+    if (data.clue_gained) showNotification('📜 Получена новая улика!', 'bg-blue-700');
+});
+</script>
+
+</body>
+</html>

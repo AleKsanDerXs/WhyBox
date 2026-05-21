@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>AI-Угадайка</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        #playground iframe { width: 100%; height: 520px; border: 3px solid #22c55e; border-radius: 12px; background: white; }
+        #loading-overlay { z-index: 9998; }
+
+        #stage-result {
+            position: fixed;
+            bottom: 2rem;
+            left: 2rem;
+            max-width: 28rem;
+            background: #18181b;
+            border: 1px solid #22c55e;
+            border-radius: 1.5rem;
+            padding: 1.5rem;
+            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);
+            z-index: 9999;
+            animation: fadeIn 0.3s ease-out;
+        }
+        #stage-result.hidden {
+            display: none;
+        }
+        .close-btn {
+            position: absolute;
+            top: 0.75rem;
+            right: 0.75rem;
+            background: none;
+            border: none;
+            color: #9ca3af;
+            font-size: 1.5rem;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            transition: background 0.2s;
+        }
+        .close-btn:hover {
+            background: #374151;
+            color: white;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-white">
+<div class="max-w-5xl mx-auto p-6">
+
+    <div id="loading-overlay" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center">
+        <div class="text-center">
+            <div class="animate-spin h-12 w-12 border-4 border-green-400 border-t-transparent rounded-full mx-auto"></div>
+            <p id="loading-text" class="mt-6 text-xl font-medium"></p>
+        </div>
+    </div>
+
+    <div id="screen-main" class="space-y-8">
+        <h1 class="text-5xl font-bold text-center text-green-400">AI-Угадайка</h1>
+        <p class="text-center text-zinc-400 text-lg">ИИ собирает объект или существо по частям — угадайте, что это!</p>
+        <div class="flex flex-col items-center gap-4">
+            <button onclick="createLobby()" class="bg-green-500 hover:bg-green-600 px-10 py-5 rounded-2xl text-2xl font-bold w-64">Создать лобби</button>
+            <button onclick="joinLobby()" class="bg-blue-500 hover:bg-blue-600 px-10 py-5 rounded-2xl text-2xl font-bold w-64">Присоединиться</button>
+        </div>
+    </div>
+
+    <div id="screen-lobby" class="hidden">
+        <div class="flex justify-between mb-6">
+            <h2 class="text-3xl">Лобби</h2>
+            <button onclick="startGame()" id="btn-start" class="hidden bg-green-500 hover:bg-green-600 px-8 py-3 rounded-xl">Начать игру</button>
+        </div>
+        <div id="room-info" class="text-center text-xl mb-4"></div>
+        <div id="players-list" class="grid grid-cols-2 gap-4 text-xl"></div>
+
+        <!-- Панель настроек (видна только хосту) -->
+        <div id="settings-panel" class="mt-8 p-6 bg-zinc-900 rounded-2xl border border-zinc-700 hidden">
+            <h3 class="text-2xl font-bold mb-4">Настройки игры</h3>
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-zinc-400 mb-1">Категория объектов</label>
+                    <input type="text" id="settings-sphere" placeholder="Например, животные" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2">
+                </div>
+                <div>
+                    <label class="block text-zinc-400 mb-1">Сложность (1-10)</label>
+                    <input type="number" id="settings-difficulty" min="1" max="10" value="5" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2">
+                </div>
+                <div>
+                    <label class="block text-zinc-400 mb-1">Секунд на этап</label>
+                    <input type="number" id="settings-time" min="10" max="300" value="30" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2">
+                </div>
+                <div>
+                    <label class="block text-zinc-400 mb-1">Роль ведущего</label>
+                    <input list="roles" id="settings-role" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2" placeholder="Выберите или введите свою роль" maxlength="50">
+                    <datalist id="roles">
+                        <option value="пират">Пират</option>
+                        <option value="детектив">Детектив</option>
+                        <option value="профессор">Профессор</option>
+                        <option value="инопланетянин">Инопланетянин</option>
+                    </datalist>
+                </div>
+                <div class="col-span-2">
+                    <div class="flex items-center justify-between">
+                        <label class="block text-zinc-400 mb-1">Разрешить зрителей</label>
+                        <div class="relative inline-block w-12 h-6">
+                            <input type="checkbox" id="settings-allow-spectators" class="sr-only peer" checked>
+                            <div class="block bg-zinc-700 w-12 h-6 rounded-full peer-checked:bg-green-500 transition-colors"></div>
+                            <div class="absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform peer-checked:translate-x-6"></div>
+                        </div>
+                    </div>
+                    <p class="text-xs text-zinc-500 mt-1">Если включено, новые игроки могут присоединяться как зрители во время игры</p>
+                </div>
+            </div>
+            <p class="text-xs text-zinc-500 mt-2">Изменения применяются автоматически</p>
+        </div>
+    </div>
+
+    <div id="screen-game" class="hidden">
+        <div class="flex justify-between mb-4">
+            <div class="text-2xl font-bold">Деталь <span id="stage-num">1</span>/5</div>
+            <div id="timer" class="text-4xl font-mono text-orange-400">30</div>
+        </div>
+        <div id="playground" class="mb-6"></div>
+        <div id="guesses-carousel" class="hidden fixed top-20 left-1/2 transform -translate-x-1/2 bg-black/80 backdrop-blur-sm px-8 py-4 rounded-2xl border border-green-400 shadow-2xl z-[9999] text-white text-3xl font-bold transition-opacity duration-300">
+            <span id="carousel-text">Загрузка...</span>
+        </div>
+        <div id="guess-area" class="flex gap-4">
+            <input id="guess-input" placeholder="Что это за объект или существо?"
+                   class="flex-1 bg-zinc-900 border border-zinc-700 rounded-2xl px-6 py-5 text-xl">
+            <button id="guess-button" onclick="sendGuess()"
+                    class="bg-green-500 hover:bg-green-600 px-10 rounded-2xl text-xl">Угадать</button>
+        </div>
+        <div id="spectator-msg" class="hidden text-center text-amber-400 text-2xl mt-8">Ты зритель</div>
+    </div>
+
+    <div id="stage-result" class="hidden">
+        <button class="close-btn" onclick="closeStageResult(event)">×</button>
+        <div id="result-content" class="text-center pr-6"></div>
+    </div>
+
+    <div id="notification-area" class="fixed bottom-8 right-8 space-y-2 z-50"></div>
+
+    <div id="screen-end" class="hidden text-center">
+        <h2 class="text-4xl text-green-400 mb-6">Игра окончена!</h2>
+        <div id="reveal-theme" class="text-3xl mb-8"></div>
+        <div id="final-playground" class="mb-8"></div>
+        <div id="leaderboard" class="text-xl"></div>
+        <div class="flex gap-4 justify-center mt-10">
+            <button id="new-game-btn" onclick="restartGame()" class="bg-zinc-800 hover:bg-zinc-700 px-8 py-4 rounded-2xl text-xl">Новая игра</button>
+            <button id="exit-lobby-btn" onclick="exitLobby()" class="bg-red-600 hover:bg-red-700 px-8 py-4 rounded-2xl text-xl">Выйти из лобби</button>
+        </div>
+    </div>
+</div>
+
+
+<script>
+
+    // URL-параметры для авто-входа
+    const urlParams = new URLSearchParams(window.location.search);
+    const autoRoom = urlParams.get('room');
+    const autoNick = urlParams.get('nick');
+    const autoPlayerId = urlParams.get('playerId');
+    const autoCreate = urlParams.get('create') === '1';
+
+    if (autoRoom && autoNick) {
+        if (autoNick) localStorage.setItem('playerNick', autoNick);
+        if (autoPlayerId) localStorage.setItem('playerId', autoPlayerId);
+        localStorage.setItem('playerRoom', autoRoom);
+
+        const doAutoJoin = () => {
+            if (autoCreate) {
+                socket.emit("create_lobby", {
+                    nick: autoNick,
+                    playerId: autoPlayerId || localStorage.getItem('playerId'),
+                    roomCode: autoRoom
+                });
+            } else {
+                socket.emit("join_lobby", {
+                    nick: autoNick,
+                    playerId: autoPlayerId || localStorage.getItem('playerId'),
+                    roomCode: autoRoom
+                });
+            }
+            window.history.replaceState({}, document.title, window.location.pathname);
+        };
+        socket.once('connect', doAutoJoin);
+    }
+
+    // Обновление настроек при изменении полей (только для хоста)
+    document.getElementById('settings-sphere').addEventListener('input', debounce(function() {
+        if (isHost) {
+            socket.emit('update_settings', {
+                sphere: this.value,
+                difficulty: parseInt(document.getElementById('settings-difficulty').value) || 5,
+                time: parseInt(document.getElementById('settings-time').value) || 30,
+                role: document.getElementById('settings-role').value
+            });
+        }
+    }, 500));
+
+    document.getElementById('settings-difficulty').addEventListener('input', function() {
+        if (isHost) {
+            socket.emit('update_settings', {
+                sphere: document.getElementById('settings-sphere').value,
+                difficulty: parseInt(this.value) || 5,
+                time: parseInt(document.getElementById('settings-time').value) || 30,
+                role: document.getElementById('settings-role').value
+            });
+        }
+    });
+
+    document.getElementById('settings-time').addEventListener('input', function() {
+        if (isHost) {
+            socket.emit('update_settings', {
+                sphere: document.getElementById('settings-sphere').value,
+                difficulty: parseInt(document.getElementById('settings-difficulty').value) || 5,
+                time: parseInt(this.value) || 30,
+                role: document.getElementById('settings-role').value
+            });
+        }
+    });
+
+    document.getElementById('settings-role').addEventListener('change', function() {
+        if (isHost) {
+            socket.emit('update_settings', {
+                sphere: document.getElementById('settings-sphere').value,
+                difficulty: parseInt(document.getElementById('settings-difficulty').value) || 5,
+                time: parseInt(document.getElementById('settings-time').value) || 30,
+                role: this.value,
+                allow_spectators: document.getElementById('settings-allow-spectators').checked
+            });
+        }
+    });
+
+    document.getElementById('settings-allow-spectators').addEventListener('change', function() {
+        if (isHost) {
+            socket.emit('update_settings', {
+                sphere: document.getElementById('settings-sphere').value,
+                difficulty: parseInt(document.getElementById('settings-difficulty').value) || 5,
+                time: parseInt(document.getElementById('settings-time').value) || 30,
+                role: document.getElementById('settings-role').value,
+                allow_spectators: this.checked
+            });
+        }
+    });
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const checkbox = document.getElementById('settings-allow-spectators');
+        const toggleContainer = checkbox ? checkbox.parentElement : null;
+
+        if (toggleContainer) {
+            toggleContainer.addEventListener('click', function(e) {
+                if (e.target !== checkbox) {
+                    checkbox.checked = !checkbox.checked;
+                    const event = new Event('change');
+                    checkbox.dispatchEvent(event);
+                }
+            });
+        }
+    });
+
+    function debounce(func, wait) {
+        let timeout;
+        return function executedFunction(...args) {
+            const later = () => {
+                clearTimeout(timeout);
+                func.apply(this, args);
+            };
+            clearTimeout(timeout);
+            timeout = setTimeout(later, wait);
+        };
+    }
+</script>
+
+<script>
+    let stageGuesses = [];
+    let carouselInterval = null;
+    let carouselTimeout = null;
+
+    function addGuessToCarousel(nick, guess) {
+        if (!stageGuesses.some(item => item.nick === nick)) {
+            stageGuesses.push({ nick, guess });
+        }
+        setTimeout(() => {
+            const index = stageGuesses.findIndex(item => item.nick === nick);
+            if (index > -1) stageGuesses.splice(index, 1);
+        }, 20000);
+    }
+
+    function startGuessesCarousel() {
+        if (stageGuesses.length === 0) {
+            document.getElementById("carousel-text").textContent = "Ждём ответы...";
+            document.getElementById("guesses-carousel").classList.remove("hidden");
+            return;
+        }
+        let index = 0;
+        const carouselDiv = document.getElementById("guesses-carousel");
+        const textSpan = document.getElementById("carousel-text");
+        carouselDiv.classList.remove("hidden");
+
+        function showNext() {
+            if (stageGuesses.length > 0) {
+                const item = stageGuesses[index % stageGuesses.length];
+                const shortGuess = item.guess.length > 30 ? item.guess.slice(0, 27) + "..." : item.guess;
+                textSpan.textContent = `${item.nick}: ${shortGuess}`;
+                index++;
+            } else {
+                textSpan.textContent = "Все ответили";
+            }
+        }
+        showNext();
+        carouselInterval = setInterval(showNext, 2000);
+    }
+
+    function stopGuessesCarousel() {
+        if (carouselInterval) {
+            clearInterval(carouselInterval);
+            carouselInterval = null;
+        }
+        document.getElementById("guesses-carousel").classList.add("hidden");
+    }
+</script>
+
+<script>
+const socket = io({ reconnection: true, reconnectionAttempts: 30, reconnectionDelay: 500 });
+
+let myNick = localStorage.getItem('playerNick') || "";
+let myId = localStorage.getItem('playerId') || "";
+let myRoom = localStorage.getItem('playerRoom') || "";
+let isHost = false;
+let isSpectator = false;
+let inGame = false;
+
+function generatePlayerId() {
+    return 'player_' + Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
+}
+
+let stageResultTimer = null;
+
+function closeStageResult(event) {
+    if (event) event.stopPropagation();
+    const resultDiv = document.getElementById("stage-result");
+    resultDiv.classList.add("hidden");
+    if (stageResultTimer) {
+        clearTimeout(stageResultTimer);
+        stageResultTimer = null;
+    }
+}
+
+socket.on("connect", () => {
+    console.log("[CLIENT] Подключён (или переподключён)");
+    document.getElementById("loading-overlay").classList.add("hidden");
+    if (myNick && myId && myRoom) {
+        console.log("[CLIENT] Проверка существования игрока:", myId, "в комнате", myRoom);
+        socket.emit("check_player", {playerId: myId, roomCode: myRoom});
+    }
+});
+
+socket.on("player_check_result", (data) => {
+    if (data.exists) {
+        console.log("[CLIENT] Игрок найден, выполняем авто-join как", data.nick);
+        socket.emit("join_lobby", {nick: myNick, playerId: myId, roomCode: data.roomCode});
+    } else {
+        console.log("[CLIENT] Игрок с ID", myId, "не найден в лобби, авто-join не выполнен");
+        localStorage.removeItem('playerRoom');
+        myRoom = "";
+    }
+});
+
+socket.on("disconnect", () => {
+    console.log("[CLIENT] Соединение потеряно");
+    document.getElementById("loading-text").textContent = "Переподключаемся...";
+    document.getElementById("loading-overlay").classList.remove("hidden");
+});
+
+socket.on("loading", data => {
+    const overlay = document.getElementById("loading-overlay");
+    if (data.show) {
+        document.getElementById("loading-text").textContent = data.msg;
+        overlay.classList.remove("hidden");
+        if (data.msg.includes("судит")) {
+            startGuessesCarousel();
+        }
+    } else {
+        overlay.classList.add("hidden");
+        stopGuessesCarousel();
+    }
+});
+
+socket.on("lobby_update", data => {
+    if (inGame) return;
+    document.getElementById("screen-main").classList.add("hidden");
+    document.getElementById("screen-lobby").classList.remove("hidden");
+
+    const roomInfo = document.getElementById("room-info");
+    roomInfo.innerHTML = `Комната: <span class="text-green-400">${data.roomCode}</span>`;
+
+    const list = document.getElementById("players-list");
+    list.innerHTML = data.players.map(p => `<div class="bg-zinc-900 p-4 rounded-2xl">${p}</div>`).join("");
+
+    isHost = (myNick === data.host);
+
+    document.getElementById("btn-start").classList.toggle("hidden", !isHost || data.players.length < 1);
+    const settingsPanel = document.getElementById("settings-panel");
+    if (isHost) {
+        settingsPanel.classList.remove("hidden");
+    } else {
+        settingsPanel.classList.add("hidden");
+    }
+});
+
+socket.on("settings_updated", (settings) => {
+    document.getElementById('settings-sphere').value = settings.sphere || '';
+    document.getElementById('settings-difficulty').value = settings.difficulty || 5;
+    document.getElementById('settings-time').value = settings.time || 30;
+    document.getElementById('settings-role').value = settings.role || 'пират';
+    const allowSpectatorsCheckbox = document.getElementById('settings-allow-spectators');
+    if (allowSpectatorsCheckbox) {
+        allowSpectatorsCheckbox.checked = settings.allow_spectators !== false;
+    }
+});
+
+socket.on("joined_lobby", data => { isHost = data.is_host; });
+socket.on("game_started", () => {
+    inGame = true;
+    document.getElementById("screen-lobby").classList.add("hidden");
+    document.getElementById("screen-game").classList.remove("hidden");
+    isSpectator = false;
+    document.getElementById("notification-area").innerHTML = "";
+});
+socket.on("new_stage", data => {
+    stageGuesses = [];
+    stopGuessesCarousel();
+    document.getElementById("stage-num").textContent = data.stage;
+    document.getElementById("playground").innerHTML = `<iframe srcdoc="${data.html.replace(/"/g, '&quot;')}"></iframe>`;
+    startTimer(data.time);
+
+    const input = document.getElementById("guess-input");
+    const btn = document.getElementById("guess-button");
+    input.disabled = false;
+    btn.disabled = false;
+    input.value = "";
+
+    const guessArea = document.getElementById("guess-area");
+    const specMsg = document.getElementById("spectator-msg");
+    if (isSpectator) {
+        guessArea.classList.add("hidden"); specMsg.classList.remove("hidden");
+    } else {
+        guessArea.classList.remove("hidden"); specMsg.classList.add("hidden");
+    }
+});
+socket.on("stage_result", data => {
+    if (stageResultTimer) {
+        clearTimeout(stageResultTimer);
+        stageResultTimer = null;
+    }
+
+    const resultDiv = document.getElementById("stage-result");
+    const content = document.getElementById("result-content");
+    let html = `<p class="text-green-400 text-xl mb-3">Деталь добавлена!</p>`;
+    if (data.correct && data.correct.length > 0) {
+        html += `<p class="text-2xl">Угадали: <span class="text-green-400">${data.correct.join(", ")}</span></p>`;
+    } else {
+        html += `<p class="text-amber-400">Никто не угадал точно</p>`;
+    }
+    html += `<p class="text-sm text-zinc-400 mt-4">${data.explanation}</p>`;
+    content.innerHTML = html;
+    resultDiv.classList.remove("hidden");
+
+    stageResultTimer = setTimeout(() => {
+        resultDiv.classList.add("hidden");
+        stageResultTimer = null;
+    }, 30000);
+});
+socket.on("game_end", data => {
+    inGame = false;
+    stopGuessesCarousel();
+    clearInterval(timerInterval);
+    document.getElementById("loading-overlay").classList.add("hidden");
+    document.getElementById("notification-area").innerHTML = "";
+    document.getElementById("screen-game").classList.add("hidden");
+    document.getElementById("screen-end").classList.remove("hidden");
+    document.getElementById("reveal-theme").innerHTML = `Это было: <span class="text-green-400">${data.theme}</span>`;
+    document.getElementById("final-playground").innerHTML = `<iframe srcdoc="${data.final_html.replace(/"/g, '&quot;')}"></iframe>`;
+    let lb = "<div class='grid gap-3'>";
+    data.leaderboard.forEach((p,i) => {
+        lb += `<div class="bg-zinc-900 p-4 rounded-2xl flex justify-between"><span>${i+1}. ${p.nick}</span><span class="text-green-400">${p.points} очков</span></div>`;
+    });
+    lb += "</div>";
+    document.getElementById("leaderboard").innerHTML = lb;
+    isSpectator = false;
+});
+
+socket.on("you_are_spectator", () => isSpectator = true);
+
+socket.on("player_guessed", (data) => {
+    showNotification(`${data.nick} отправил догадку`, "bg-blue-500");
+    addGuessToCarousel(data.nick, data.guess);
+});
+
+socket.on("error", (data) => {
+    alert("Ошибка: " + data.msg);
+});
+
+socket.on("game_reset", () => {
+    inGame = false;
+    document.getElementById("screen-end").classList.add("hidden");
+    document.getElementById("screen-lobby").classList.remove("hidden");
+    document.getElementById("stage-result").classList.add("hidden");
+    stopGuessesCarousel();
+    clearInterval(timerInterval);
+});
+
+socket.on("lobby_exited", () => {
+    localStorage.removeItem('playerRoom');
+    myRoom = "";
+
+    document.getElementById("screen-end").classList.add("hidden");
+    document.getElementById("screen-lobby").classList.add("hidden");
+    document.getElementById("screen-game").classList.add("hidden");
+    document.getElementById("screen-main").classList.remove("hidden");
+
+    inGame = false;
+    isHost = false;
+    isSpectator = false;
+
+    stopGuessesCarousel();
+    clearInterval(timerInterval);
+
+    showNotification("Вы вышли из лобби", "bg-orange-500");
+});
+
+function restartGame() {
+    socket.emit("restart_game");
+}
+
+function exitLobby() {
+    if (confirm("Вы уверены, что хотите выйти из лобби?")) {
+        socket.emit("exit_lobby");
+    }
+}
+
+function showNotification(message, bgColor = "bg-green-500") {
+    const notif = document.createElement("div");
+    notif.className = `${bgColor} text-white px-6 py-3 rounded-xl shadow-lg transform transition-all duration-500 opacity-0 translate-x-full`;
+    notif.textContent = message;
+    document.getElementById("notification-area").appendChild(notif);
+    setTimeout(() => {
+        notif.classList.remove("opacity-0", "translate-x-full");
+        notif.classList.add("opacity-100", "translate-x-0");
+    }, 10);
+    setTimeout(() => {
+        notif.classList.add("opacity-0", "translate-x-full");
+        setTimeout(() => notif.remove(), 500);
+    }, 3000);
+}
+
+function createLobby() {
+    if (!myNick) {
+        myNick = prompt("Твой никнейм?") || "Игрок";
+        localStorage.setItem('playerNick', myNick);
+    }
+    if (!myId) {
+        myId = generatePlayerId();
+        localStorage.setItem('playerId', myId);
+    }
+    let roomCode = prompt("Введите код комнаты (4 цифры) или оставьте пустым для генерации", "");
+    if (!roomCode) {
+        roomCode = Math.floor(1000 + Math.random() * 9000).toString();
+    } else if (!/^\d{4}$/.test(roomCode)) {
+        alert("Код должен состоять из 4 цифр");
+        return;
+    }
+    localStorage.setItem('playerRoom', roomCode);
+    socket.emit("create_lobby", {
+        nick: myNick,
+        playerId: myId,
+        roomCode: roomCode
+    });
+}
+
+function joinLobby() {
+    if (!myNick) {
+        myNick = prompt("Твой никнейм?") || "Игрок";
+        localStorage.setItem('playerNick', myNick);
+    }
+    if (!myId) {
+        myId = generatePlayerId();
+        localStorage.setItem('playerId', myId);
+    }
+    let roomCode = prompt("Введите код комнаты (4 цифры)");
+    if (!roomCode || !/^\d{4}$/.test(roomCode)) {
+        alert("Код должен состоять из 4 цифр");
+        return;
+    }
+    localStorage.setItem('playerRoom', roomCode);
+    socket.emit("join_lobby", {nick: myNick, playerId: myId, roomCode: roomCode});
+}
+
+function startGame() {
+    if (!isHost) return;
+    const time = parseInt(document.getElementById('settings-time').value) || 30;
+    const role = document.getElementById('settings-role').value;
+    socket.emit("start_game", {time, role});
+}
+
+function sendGuess() {
+    const guess = document.getElementById("guess-input").value.trim();
+    if (guess) {
+        socket.emit("submit_guess", {guess: guess});
+        document.getElementById("guess-input").disabled = true;
+        document.getElementById("guess-button").disabled = true;
+    }
+}
+
+let timerInterval;
+function startTimer(seconds) {
+    clearInterval(timerInterval);
+    let t = seconds;
+    const el = document.getElementById("timer");
+    el.textContent = t;
+    timerInterval = setInterval(() => { t--; el.textContent = t; if (t <= 0) clearInterval(timerInterval); }, 1000);
+}
+</script>
+</body>
+</html>

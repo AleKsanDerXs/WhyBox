@@ -1,0 +1,2308 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>⚔️ Dungeon Crawler</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323:wght@400&display=swap" rel="stylesheet"/>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+/* ══════════════════════════════════════════════
+   CSS VARIABLES & RESET
+══════════════════════════════════════════════ */
+:root{
+  --bg:        #080b10;
+  --bg2:       #0d1117;
+  --bg3:       #111820;
+  --border:    #1e3a5f;
+  --border2:   #2a5298;
+  --gold:      #f0a500;
+  --gold2:     #ffcc44;
+  --text:      #c8d8e8;
+  --text-dim:  #5a7a99;
+  --red:       #e53935;
+  --green:     #43a047;
+  --blue:      #1e88e5;
+  --purple:    #8e24aa;
+  --cell:      48px;
+  --radius:    6px;
+  --font-px:   'Press Start 2P', monospace;
+  --font-vt:   'VT323', monospace;
+  --glow-gold: 0 0 8px #f0a50088, 0 0 20px #f0a50044;
+  --glow-blue: 0 0 8px #1e88e566, 0 0 20px #1e88e522;
+  --glow-red:  0 0 8px #e5393566, 0 0 20px #e5393522;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font-vt);font-size:18px;
+     min-height:100vh;overflow-x:hidden;}
+
+/* ══════════════════════════════════════════════
+   LAYOUT
+══════════════════════════════════════════════ */
+#app{display:grid;grid-template-rows:auto 1fr auto;min-height:100vh;}
+
+/* header */
+#header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:10px 20px;
+  background:linear-gradient(180deg,#0a1520 0%,#080b10 100%);
+  border-bottom:2px solid var(--border2);
+  box-shadow:var(--glow-blue);
+}
+#header h1{font-family:var(--font-px);font-size:14px;color:var(--gold);
+           text-shadow:var(--glow-gold);letter-spacing:2px;}
+#hud{display:flex;gap:20px;align-items:center;}
+.hud-val{font-family:var(--font-px);font-size:10px;color:var(--gold2);}
+.hud-lbl{color:var(--text-dim);font-size:14px;margin-right:4px;}
+
+/* main area */
+#main{display:flex;gap:0;overflow:hidden;}
+
+/* left panel */
+#left-panel{
+  width:220px;min-width:220px;
+  background:var(--bg2);
+  border-right:2px solid var(--border);
+  display:flex;flex-direction:column;gap:0;
+  overflow-y:auto;
+}
+
+/* center — game field */
+#center{flex:1;display:flex;flex-direction:column;align-items:center;
+        justify-content:center;padding:20px;background:var(--bg);}
+
+/* right panel */
+#right-panel{
+  width:260px;min-width:260px;
+  background:var(--bg2);
+  border-left:2px solid var(--border);
+  display:flex;flex-direction:column;gap:0;
+  overflow-y:auto;
+}
+
+/* log */
+#bottom{
+  height:120px;border-top:2px solid var(--border);
+  background:var(--bg2);overflow-y:auto;padding:8px 14px;
+  font-family:var(--font-vt);font-size:16px;
+}
+
+/* ══════════════════════════════════════════════
+   PANEL SECTIONS
+══════════════════════════════════════════════ */
+.panel-title{
+  font-family:var(--font-px);font-size:9px;color:var(--gold);
+  padding:12px 14px 8px;border-bottom:1px solid var(--border);
+  letter-spacing:1px;text-shadow:var(--glow-gold);
+}
+.panel-section{padding:10px 14px;border-bottom:1px solid var(--border);}
+
+/* player card */
+.player-card{padding:12px 14px;border-bottom:1px solid var(--border);}
+.player-name{font-family:var(--font-px);font-size:9px;color:var(--gold2);margin-bottom:6px;}
+.hp-bar-wrap{background:#111;height:12px;border-radius:3px;border:1px solid var(--border);overflow:hidden;}
+.hp-bar{height:100%;background:linear-gradient(90deg,#c62828,#e53935);transition:width .3s;
+        box-shadow:0 0 6px #e5393588;}
+.hp-text{font-size:14px;color:var(--text-dim);margin-top:3px;}
+.player-pos{font-size:13px;color:var(--text-dim);margin-top:2px;}
+
+/* ══════════════════════════════════════════════
+   ABILITY SLOTS
+══════════════════════════════════════════════ */
+.ability-slots{display:flex;flex-direction:column;gap:6px;padding:10px 14px;}
+.ability-slot{
+  background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);
+  padding:8px 10px;cursor:pointer;transition:all .15s;
+  display:flex;align-items:center;gap:8px;
+  position:relative;user-select:none;
+}
+.ability-slot:hover{border-color:var(--border2);background:#131e2e;box-shadow:var(--glow-blue);}
+.ability-slot.selected{border-color:var(--gold);box-shadow:var(--glow-gold);}
+.ability-slot.empty{opacity:0.35;cursor:default;}
+.ability-slot.empty:hover{border-color:var(--border);box-shadow:none;}
+.ability-slot.on-cooldown{opacity:0.55;cursor:not-allowed;}
+.ability-slot.on-cooldown:hover{border-color:var(--border);box-shadow:none;}
+.cd-overlay{
+  position:absolute;inset:0;background:#00000066;border-radius:var(--radius);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-px);font-size:10px;color:#ef9a9a;pointer-events:none;
+  letter-spacing:1px;
+}
+.ab-emoji{font-size:22px;line-height:1;}
+.ab-info{flex:1;min-width:0;}
+.ab-name{font-family:var(--font-px);font-size:7px;color:var(--gold2);
+         white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ab-stats{font-size:13px;color:var(--text-dim);margin-top:2px;}
+.slot-num{
+  position:absolute;top:4px;right:6px;
+  font-family:var(--font-px);font-size:7px;color:var(--text-dim);
+}
+
+/* ══════════════════════════════════════════════
+   ENEMY LIST
+══════════════════════════════════════════════ */
+.enemy-list{display:flex;flex-direction:column;gap:6px;padding:10px 14px;}
+.enemy-card{
+  background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);
+  padding:8px 10px;
+}
+.enemy-header{display:flex;align-items:center;gap:8px;margin-bottom:4px;}
+.enemy-emoji{font-size:20px;}
+.enemy-name{font-family:var(--font-px);font-size:7px;color:#ef9a9a;}
+.enemy-hp-bar{background:#111;height:8px;border-radius:2px;border:1px solid #331111;overflow:hidden;}
+.enemy-hp-fill{height:100%;background:linear-gradient(90deg,#b71c1c,#e53935);transition:width .3s;}
+.enemy-stats{font-size:13px;color:var(--text-dim);margin-top:3px;}
+
+/* Boss styling */
+.boss-card{border-color:#b71c1c !important;box-shadow:0 0 12px #b71c1c66 !important;}
+.boss-label{
+  font-family:var(--font-px);font-size:7px;color:#ff5252;
+  border:1px solid #b71c1c;border-radius:3px;padding:1px 4px;
+  background:#1a0000;display:inline-block;margin-left:4px;
+}
+.boss-phase-bar{
+  margin-top:4px;display:flex;gap:3px;
+}
+.boss-phase-pip{
+  height:5px;flex:1;border-radius:2px;background:#333;
+  border:1px solid #444;transition:background .3s;
+}
+.boss-phase-pip.active{background:#b71c1c;}
+.boss-phase-pip.passed{background:#555;}
+.boss-phase-name{
+  font-size:11px;color:#ff5252;margin-top:2px;
+}
+
+/* ══════════════════════════════════════════════
+   SVG GRID
+══════════════════════════════════════════════ */
+#grid-container{position:relative;overflow:visible;}
+#game-grid{display:block;border:2px solid var(--border2);
+           box-shadow:var(--glow-blue),inset 0 0 40px #00000080;cursor:crosshair;overflow:visible;}
+
+/* grid cells — base */
+.g-cell{fill:#0a1520;stroke:#1a2a3f;stroke-width:1;transition:fill .12s,stroke .12s;}
+
+/* range states */
+.g-cell.in-range      {fill:#0b1e10;stroke:#1b4a22;stroke-width:1;}
+.g-cell.in-range:hover{fill:#143020;stroke:#2e7d32;stroke-width:2;}
+.g-cell.out-range:hover{fill:#2a0808;stroke:#7f1c1c;stroke-width:1.5;cursor:not-allowed;}
+.g-cell.move-range     {fill:#0d1a2e;stroke:#1a3a6f;stroke-width:1;}
+.g-cell.move-range:hover{fill:#132640;stroke:#1565c0;stroke-width:2;}
+
+/* aoe preview on hover */
+.g-cell.aoe-preview      {fill:#1a1200;stroke:#ff9800;stroke-width:1.5;}
+.g-cell.aoe-preview:hover{fill:#261a00;stroke:#ffc107;stroke-width:2;}
+.g-cell.aoe-center       {fill:#221600;stroke:#ff6f00;stroke-width:2;}
+.g-cell.aoe-center:hover {fill:#301e00;stroke:#ff9800;stroke-width:2.5;}
+
+/* active entity highlight */
+@keyframes active-pulse{
+  0%,100%{stroke-opacity:1;stroke-width:2.5;}
+  50%    {stroke-opacity:.4;stroke-width:4;}
+}
+.g-cell.active-entity {fill:#1a1200;stroke:var(--gold);animation:active-pulse .8s ease-in-out infinite;}
+.g-cell.active-player1{fill:#0a1235;stroke:#42a5f5;animation:active-pulse .8s ease-in-out infinite;}
+.g-cell.active-player2{fill:#0a2010;stroke:#66bb6a;animation:active-pulse .8s ease-in-out infinite;}
+
+/* ══════════════════════════════════════════════
+   PARTICLES
+══════════════════════════════════════════════ */
+.particle{
+  pointer-events:none;
+  animation:particle-fly .6s ease-out forwards;
+  font-size:18px;
+}
+@keyframes particle-fly{
+  0%  {opacity:1;transform:translate(0,0) scale(1);}
+  100%{opacity:0;transform:translate(var(--tx),var(--ty)) scale(0.3);}
+}
+.dmg-text{
+  pointer-events:none;font-family:var(--font-px);font-size:9px;
+  animation:dmg-rise .8s ease-out forwards;
+  fill:white;
+}
+.dmg-text.fire{fill:#ff5722;}
+.dmg-text.ice{fill:#64b5f6;}
+.dmg-text.lightning{fill:#ffeb3b;}
+.dmg-text.heal{fill:#69f0ae;}
+@keyframes dmg-rise{
+  0%  {opacity:1;transform:translateY(0);}
+  100%{opacity:0;transform:translateY(-30px);}
+}
+@keyframes ability-rise{
+  0%  {opacity:0;transform:translateY(0);}
+  10% {opacity:1;}
+  75% {opacity:1;}
+  100%{opacity:0;transform:translateY(-80px);}
+}
+
+/* ══════════════════════════════════════════════
+   SCREENS (lobby, ability selection, etc.)
+══════════════════════════════════════════════ */
+#screen-overlay{
+  position:fixed;inset:0;background:#080b10ee;
+  display:flex;align-items:center;justify-content:center;
+  z-index:100;backdrop-filter:blur(4px);
+}
+.screen-box{
+  background:var(--bg2);border:2px solid var(--border2);
+  border-radius:8px;padding:30px 36px;max-width:600px;width:95%;
+  box-shadow:var(--glow-blue);text-align:center;
+}
+.screen-title{
+  font-family:var(--font-px);font-size:14px;color:var(--gold);
+  text-shadow:var(--glow-gold);margin-bottom:20px;letter-spacing:2px;
+}
+.screen-subtitle{font-size:18px;color:var(--text-dim);margin-bottom:24px;}
+
+/* inputs */
+.inp{
+  background:var(--bg3);border:1px solid var(--border2);border-radius:4px;
+  color:var(--text);font-family:var(--font-vt);font-size:18px;
+  padding:10px 14px;width:100%;outline:none;transition:border-color .2s;
+}
+.inp:focus{border-color:var(--gold);}
+.inp-group{display:flex;flex-direction:column;gap:8px;margin-bottom:16px;text-align:left;}
+.inp-label{font-family:var(--font-px);font-size:8px;color:var(--text-dim);}
+
+/* buttons */
+.btn{
+  font-family:var(--font-px);font-size:9px;letter-spacing:1px;
+  padding:12px 24px;border-radius:4px;border:none;cursor:pointer;
+  transition:all .15s;display:inline-flex;align-items:center;gap:8px;
+}
+.btn-primary{background:var(--gold);color:#000;box-shadow:var(--glow-gold);}
+.btn-primary:hover{background:var(--gold2);transform:translateY(-1px);}
+.btn-secondary{background:transparent;color:var(--text);border:1px solid var(--border2);}
+.btn-secondary:hover{border-color:var(--gold);color:var(--gold);}
+.btn-danger{background:#b71c1c;color:#fff;}
+.btn-danger:hover{background:#e53935;}
+.btn-sm{padding:7px 14px;font-size:7px;}
+.btn-full{width:100%;}
+
+/* ability selection grid */
+.ab-select-grid{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px;
+  margin-bottom:16px;text-align:left;
+}
+.ab-select-card{
+  background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);
+  padding:10px;cursor:pointer;transition:all .15s;
+}
+.ab-select-card:hover{border-color:var(--border2);box-shadow:var(--glow-blue);}
+.ab-select-card.chosen{border-color:var(--gold);box-shadow:var(--glow-gold);}
+.ab-card-top{display:flex;align-items:center;gap:8px;margin-bottom:4px;}
+.ab-card-emoji{font-size:24px;}
+.ab-card-name{font-family:var(--font-px);font-size:7px;color:var(--gold2);}
+.ab-card-stats{font-size:14px;color:var(--text-dim);}
+.ab-card-flavor{font-size:13px;color:var(--text-dim);margin-top:4px;font-style:italic;}
+
+.tab-bar{display:flex;gap:0;margin-bottom:16px;}
+.tab{flex:1;padding:8px;font-family:var(--font-px);font-size:7px;
+     background:var(--bg3);border:1px solid var(--border);cursor:pointer;
+     color:var(--text-dim);transition:all .15s;text-align:center;}
+.tab.active{background:var(--bg2);border-color:var(--gold);color:var(--gold);}
+.tab:first-child{border-radius:4px 0 0 4px;}
+.tab:last-child{border-radius:0 4px 4px 0;}
+
+.slots-preview{
+  display:flex;gap:6px;margin-bottom:16px;
+}
+.slot-preview{
+  flex:1;height:44px;background:var(--bg3);border:1px solid var(--border);
+  border-radius:4px;display:flex;align-items:center;justify-content:center;
+  font-size:20px;cursor:pointer;transition:all .15s;position:relative;
+}
+.slot-preview.filled{border-color:var(--border2);}
+.slot-preview.active-slot{border-color:var(--gold);box-shadow:var(--glow-gold);}
+.slot-preview .sp-num{
+  position:absolute;top:2px;right:4px;
+  font-family:var(--font-px);font-size:6px;color:var(--text-dim);
+}
+
+/* phase banner */
+#phase-banner{
+  font-family:var(--font-px);font-size:10px;
+  color:var(--gold);text-shadow:var(--glow-gold);
+  margin-bottom:12px;letter-spacing:2px;text-align:center;
+  min-height:22px;
+}
+#action-btns{display:flex;gap:8px;margin-top:12px;justify-content:center;}
+
+/* score bar */
+#score-bar{
+  display:flex;align-items:center;gap:12px;margin-bottom:8px;
+}
+#score-fill-wrap{
+  flex:1;height:10px;background:#111;border-radius:3px;
+  border:1px solid var(--border);overflow:hidden;
+}
+#score-fill{
+  height:100%;
+  background:linear-gradient(90deg,#1e88e5,#f0a500);
+  transition:width .5s;
+}
+
+/* notifications */
+.notif{
+  position:fixed;top:20px;right:20px;
+  background:var(--bg2);border:1px solid var(--gold);
+  border-radius:6px;padding:12px 18px;z-index:200;
+  font-family:var(--font-px);font-size:9px;color:var(--gold);
+  box-shadow:var(--glow-gold);
+  animation:notif-in .3s ease-out;
+}
+@keyframes notif-in{from{opacity:0;transform:translateX(20px);}to{opacity:1;transform:translateX(0);}}
+
+/* log entries */
+.log-entry{margin-bottom:2px;font-size:16px;}
+.log-entry.dmg{color:#ef9a9a;}
+.log-entry.heal{color:#a5d6a7;}
+.log-entry.sys{color:var(--text-dim);}
+.log-entry.phase{color:var(--gold);font-family:var(--font-px);font-size:11px;}
+.log-entry.score{color:var(--gold2);}
+.log-entry.effect{color:#ce93d8;}
+
+/* effects */
+.effects-row{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px;}
+.effect-pill{
+  font-size:12px;background:var(--bg);border:1px solid var(--border);
+  border-radius:3px;padding:1px 5px;color:var(--text);
+  white-space:nowrap;cursor:default;
+}
+.effect-pill.dot{border-color:#f44336;color:#ef9a9a;}
+.effect-pill.hot{border-color:#4caf50;color:#a5d6a7;}
+.effect-pill.speed_boost{border-color:#ffeb3b;color:#fff59d;}
+.effect-pill.slow{border-color:#90a4ae;color:#cfd8dc;}
+.effect-pill.damage_boost{border-color:#ff9800;color:#ffcc80;}
+.effect-pill.weakness{border-color:#7e57c2;color:#ce93d8;}
+.effect-pill.armor_boost{border-color:#42a5f5;color:#90caf9;}
+.effect-pill.armor_reduce{border-color:#8d6e63;color:#bcaaa4;}
+
+/* entity tooltip */
+#move-cost-tip{
+  position:fixed;z-index:9998;pointer-events:none;
+  font-family:'Press Start 2P',monospace;font-size:9px;
+  background:#0d1117;border:1px solid #334;border-radius:4px;
+  padding:3px 7px;opacity:0;transition:opacity .1s;white-space:nowrap;
+}
+#move-cost-tip.visible{opacity:1;}
+#move-cost-tip.can-afford{border-color:#4caf50;color:#4caf50;}
+#move-cost-tip.cant-afford{border-color:#f44336;color:#f44336;}
+
+#entity-tooltip{
+  position:fixed;z-index:9999;pointer-events:none;
+  background:#0d1117;border:1px solid #334;border-radius:6px;
+  padding:13px 16px;min-width:210px;max-width:300px;
+  font-family:'Press Start 2P',monospace;font-size:10px;line-height:1.8;
+  color:#c9d1d9;box-shadow:0 4px 20px #000a;
+  opacity:0;transition:opacity .15s;
+}
+#entity-tooltip.visible{opacity:1;}
+#entity-tooltip .tt-name{font-size:12px;color:#58a6ff;margin-bottom:7px;border-bottom:1px solid #334;padding-bottom:5px;}
+#entity-tooltip .tt-stat{color:#8b949e;}
+#entity-tooltip .tt-stat span{color:#e6edf3;}
+#entity-tooltip .tt-effects{margin-top:6px;border-top:1px solid #334;padding-top:4px;}
+#entity-tooltip .tt-eff-row{margin-top:3px;}
+#entity-tooltip .tt-eff-row.dot{color:#ef9a9a;}
+#entity-tooltip .tt-eff-row.hot{color:#a5d6a7;}
+#entity-tooltip .tt-eff-row.speed_boost{color:#fff59d;}
+#entity-tooltip .tt-eff-row.slow{color:#cfd8dc;}
+#entity-tooltip .tt-eff-row.damage_boost{color:#ffcc80;}
+#entity-tooltip .tt-eff-row.weakness{color:#ce93d8;}
+#entity-tooltip .tt-eff-row.armor_boost{color:#90caf9;}
+#entity-tooltip .tt-eff-row.armor_reduce{color:#bcaaa4;}
+
+/* pulse animation for current player */
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.5;}}
+.my-turn-pulse{animation:pulse 1.2s infinite;}
+
+/* shake for out-of-range click */
+@keyframes shake{
+  0%,100%{transform:translateX(0);}
+  25%    {transform:translateX(-3px);}
+  75%    {transform:translateX(3px);}
+}
+
+/* spinner */
+.spinner{
+  width:20px;height:20px;border:2px solid var(--border);
+  border-top-color:var(--gold);border-radius:50%;
+  animation:spin .6s linear infinite;display:inline-block;
+}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* modal */
+.modal-backdrop{
+  position:fixed;inset:0;background:#000000aa;z-index:150;
+  display:flex;align-items:center;justify-content:center;
+}
+.modal{
+  background:var(--bg2);border:2px solid var(--border2);border-radius:8px;
+  padding:24px;max-width:400px;width:90%;box-shadow:var(--glow-blue);
+  text-align:center;
+}
+.modal-title{font-family:var(--font-px);font-size:12px;color:var(--gold);margin-bottom:16px;}
+</style>
+</head>
+<body>
+<div id="move-cost-tip"></div>
+<div id="entity-tooltip"></div>
+<div id="app">
+
+  <!-- HEADER -->
+  <div id="header">
+    <h1>⚔️ DUNGEON CRAWLER</h1>
+    <div id="hud">
+      <span><span class="hud-lbl">УРОВЕНЬ</span><span class="hud-val" id="hud-level">-</span></span>
+      <span><span class="hud-lbl">ОЧКИ</span><span class="hud-val" id="hud-score">0</span></span>
+      <span><span class="hud-lbl">РАУНД</span><span class="hud-val" id="hud-round">-</span></span>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div id="main">
+
+    <!-- LEFT: Player cards + enemy list -->
+    <div id="left-panel">
+      <div class="panel-title">👥 ИГРОКИ</div>
+
+      <div class="player-card" id="p1-card">
+        <div class="player-name" id="p1-name">Игрок 1</div>
+        <div class="hp-bar-wrap"><div class="hp-bar" id="p1-hp-bar" style="width:100%"></div></div>
+        <div class="hp-text" id="p1-hp-text">100 / 100</div>
+        <div class="player-pos" id="p1-pos">📍 (1,3)</div>
+        <div class="effects-row" id="p1-effects"></div>
+      </div>
+
+      <div class="player-card" id="p2-card">
+        <div class="player-name" id="p2-name">Игрок 2</div>
+        <div class="hp-bar-wrap"><div class="hp-bar" id="p2-hp-bar" style="width:100%"></div></div>
+        <div class="hp-text" id="p2-hp-text">100 / 100</div>
+        <div class="player-pos" id="p2-pos">📍 (1,4)</div>
+        <div class="effects-row" id="p2-effects"></div>
+      </div>
+
+      <div class="panel-title">👹 ВРАГИ</div>
+      <div class="enemy-list" id="enemy-list">
+        <div class="panel-section" style="color:var(--text-dim);font-size:14px;">Нет врагов</div>
+      </div>
+    </div>
+
+    <!-- CENTER: Game Grid -->
+    <div id="center">
+      <div id="score-bar">
+        <span style="font-family:var(--font-px);font-size:8px;color:var(--text-dim);">ПРОГРЕСС</span>
+        <div id="score-fill-wrap"><div id="score-fill" style="width:0%"></div></div>
+        <span style="font-family:var(--font-px);font-size:8px;color:var(--gold2);" id="score-pct">0%</span>
+      </div>
+
+      <div id="phase-banner">Ожидание...</div>
+
+      <div id="grid-container">
+        <svg id="game-grid" id="game-grid"></svg>
+        <!-- Particles appended here by JS -->
+      </div>
+
+      <div id="action-btns">
+        <button class="btn btn-secondary btn-sm" id="btn-move" onclick="UI.toggleMoveMode()">🚶 Двигаться</button>
+        <button class="btn btn-secondary btn-sm" id="btn-end-turn" onclick="Game.endTurn()">⏩ Завершить ход</button>
+      </div>
+    </div>
+
+    <!-- RIGHT: Abilities -->
+    <div id="right-panel">
+      <div class="panel-title">⚡ МОИ СПОСОБНОСТИ</div>
+      <div class="ability-slots" id="ability-slots-ui">
+        <!-- rendered by JS -->
+      </div>
+
+      <div class="panel-title" style="margin-top:4px;">📖 ЛЕГЕНДА</div>
+      <div class="panel-section" style="font-size:13px;line-height:1.7;color:var(--text-dim);">
+        <div>🟦 <b>Синий</b> — Игрок 1</div>
+        <div>🟩 <b>Зелёный</b> — Игрок 2</div>
+        <div>🔴 <b>Красный</b> — Враг</div>
+        <div>─</div>
+        <div>1. Выбери способность</div>
+        <div>2. Кликни по клетке</div>
+        <div>3. Или жми 🚶 для движения</div>
+      </div>
+
+      <div class="panel-title">🎲 ДЕЙСТВИЯ</div>
+      <div class="panel-section">
+        <div id="actions-left-ui" style="font-family:var(--font-px);font-size:9px;color:var(--gold);">
+          Действий: -
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+
+  <!-- BOTTOM LOG -->
+  <div id="bottom" id="game-log"></div>
+
+</div><!-- /app -->
+
+
+<!-- ════════════════════════════════════════════════
+     SCREEN OVERLAY  (lobby / ability selection / end)
+════════════════════════════════════════════════ -->
+<div id="screen-overlay">
+  <div class="screen-box" id="lobby-screen">
+    <div class="screen-title">⚔️ DUNGEON CRAWLER</div>
+    <div class="screen-subtitle">Кооперативный пошаговый рогалик</div>
+
+    <div class="inp-group">
+      <label class="inp-label">ВАШЕ ИМЯ</label>
+      <input class="inp" id="inp-name" placeholder="Введите имя..." maxlength="20"/>
+    </div>
+
+    <div class="inp-group">
+      <label class="inp-label">СЛОЖНОСТЬ</label>
+      <select class="inp" id="inp-difficulty">
+        <option value="easy">Лёгкая</option>
+        <option value="normal" selected>Обычная</option>
+        <option value="hard">Сложная</option>
+      </select>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-bottom:20px;">
+      <button class="btn btn-primary" style="flex:1" onclick="Lobby.createRoom()">🏰 Создать комнату</button>
+    </div>
+
+    <div style="border-top:1px solid var(--border);padding-top:16px;">
+      <div class="inp-group">
+        <label class="inp-label">КОД КОМНАТЫ</label>
+        <div style="display:flex;gap:8px;">
+          <input class="inp" id="inp-room-code" placeholder="ABCDEF" maxlength="6"
+                 style="text-transform:uppercase;letter-spacing:4px;"/>
+          <button class="btn btn-secondary" onclick="Lobby.joinRoom()">Войти</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="lobby-status" style="font-size:15px;color:var(--text-dim);margin-top:12px;min-height:20px;"></div>
+  </div>
+</div>
+
+
+<!-- ABILITY SELECTION OVERLAY -->
+<div id="ab-select-overlay" style="display:none;position:fixed;inset:0;
+     background:#080b10f0;z-index:90;overflow-y:auto;padding:20px;">
+  <div style="max-width:700px;margin:0 auto;">
+    <div class="screen-title" style="font-family:var(--font-px);font-size:12px;
+         color:var(--gold);text-shadow:0 0 8px #f0a50088;text-align:center;margin-bottom:8px;">
+      ⚡ ВЫБОР СПОСОБНОСТЕЙ
+    </div>
+    <div id="ab-select-info" style="text-align:center;font-size:16px;
+         color:var(--text-dim);margin-bottom:16px;"></div>
+
+    <!-- Slot preview -->
+    <div class="slots-preview" id="ab-slots-preview"></div>
+
+    <!-- Tabs -->
+    <div class="tab-bar">
+      <div class="tab active" id="tab-pool" onclick="AbSelect.showTab('pool')">📚 Базовый пул</div>
+      <div class="tab" id="tab-ai"   onclick="AbSelect.showTab('ai')">🤖 ИИ-генерация</div>
+    </div>
+
+    <!-- Pool tab -->
+    <div id="ab-tab-pool">
+      <div id="ab-pool-content" class="ab-select-grid"></div>
+    </div>
+
+    <!-- AI tab -->
+    <div id="ab-tab-ai" style="display:none;">
+      <div class="inp-group">
+        <label class="inp-label">ОПИШИТЕ ЖЕЛАЕМУЮ СПОСОБНОСТЬ</label>
+        <textarea class="inp" id="ab-ai-prompt" rows="3"
+          placeholder="Например: хочу ледяную волну, которая замораживает всех врагов в радиусе 2..."
+          style="resize:vertical;"></textarea>
+      </div>
+      <button class="btn btn-primary btn-full" id="ab-ai-gen-btn" onclick="AbSelect.generateAI()">
+        🤖 Сгенерировать способность
+      </button>
+      <div id="ab-ai-result" style="margin-top:12px;"></div>
+    </div>
+
+    <!-- Ready button -->
+    <div style="margin-top:20px;display:flex;gap:10px;justify-content:center;">
+      <div id="ab-ready-status" style="font-size:15px;color:var(--text-dim);padding:8px 0;"></div>
+    </div>
+    <button class="btn btn-primary btn-full" style="margin-top:8px;" onclick="AbSelect.ready()">
+      ✅ Готов к бою!
+    </button>
+  </div>
+</div>
+
+
+<!-- GENERATING ROOM OVERLAY -->
+<div id="gen-overlay" style="display:none;position:fixed;inset:0;
+     background:#080b10ee;z-index:95;display:none;align-items:center;justify-content:center;">
+  <div style="text-align:center;">
+    <div class="spinner" style="width:40px;height:40px;margin:0 auto 16px;
+         border-width:3px;border-top-color:var(--gold);"></div>
+    <div style="font-family:var(--font-px);font-size:10px;color:var(--gold);">
+      ИИ генерирует подземелье...
+    </div>
+  </div>
+</div>
+
+
+<script>
+/* ════════════════════════════════════════════════
+   CONSTANTS & STATE
+════════════════════════════════════════════════ */
+const COLS = 10, ROWS = 8, CELL = 52;
+const SVG_W = COLS * CELL, SVG_H = ROWS * CELL;
+
+const state = {
+  socket:        null,
+  myPlayerId:    null,   // 1 or 2
+  roomId:        null,
+  gameState:     null,
+  selectedSlot:  null,   // 0-3 — chosen ability slot
+  moveMode:      false,
+  myTurn:        false,
+  abSelectSlot:  0,      // which slot we're filling in ability selection
+  abSelectReady: false,
+};
+
+const ELEMENT_COLORS = {
+  fire:'#ff5722', ice:'#64b5f6', lightning:'#ffeb3b',
+  physical:'#9e9e9e', poison:'#76ff03', heal:'#69f0ae', none:'#ffffff',
+};
+
+/* ════════════════════════════════════════════════
+   SOCKET
+════════════════════════════════════════════════ */
+function initSocket(){
+  state.socket = io();
+  const s = state.socket;
+
+  s.on('room_created',          d => Lobby.onRoomCreated(d));
+  s.on('game_starting',         d => Lobby.onGameStarting(d));
+  s.on('ability_selection_start', d => AbSelect.onStart(d));
+  s.on('ability_updated',       d => AbSelect.onAbilityUpdated(d));
+  s.on('ability_generating',    () => AbSelect.onGenerating());
+  s.on('ability_generated',     d => AbSelect.onGenerated(d));
+  s.on('player_ready_ack',      d => AbSelect.onReadyAck(d));
+  s.on('generating_room',       () => showGenOverlay(true));
+  s.on('room_ready',            d => Game.onRoomReady(d));
+  s.on('ability_used',          d => Game.onAbilityUsed(d));
+  s.on('player_moved',          d => Game.onPlayerMoved(d));
+  s.on('phase_changed',         d => Game.onPhaseChanged(d));
+  s.on('npc_active',            d => Grid.setActiveEntity(d.enemy_pos, 'enemy'));
+  s.on('npc_action',            d => Game.onNpcAction(d));
+  s.on('room_cleared',          d => Game.onRoomCleared(d));
+  s.on('game_won',              d => Game.onGameWon(d));
+  s.on('game_over',             d => Game.onGameOver(d));
+  s.on('effect_ticks',          d => Game.onEffectTicks(d));
+  s.on('summon_action',         d => Game.onSummonAction(d));
+  s.on('summon_expired',        d => Game.onSummonExpired(d));
+  s.on('boss_phase_changed',    d => Game.onBossPhaseChanged(d));
+  s.on('player_disconnected',   () => notify('Противник отключился!', 'red'));
+  s.on('error',                 d => notify(d.message, 'red'));
+}
+
+/* ════════════════════════════════════════════════
+   LOBBY
+════════════════════════════════════════════════ */
+const Lobby = {
+  createRoom(){
+    const name = document.getElementById('inp-name').value.trim() || 'Игрок 1';
+    const diff = document.getElementById('inp-difficulty').value;
+    state.socket.emit('create_room', {name, difficulty: diff});
+    this.setStatus('Создаём комнату...');
+  },
+  joinRoom(){
+    const name = document.getElementById('inp-name').value.trim() || 'Игрок 2';
+    const code = document.getElementById('inp-room-code').value.trim().toUpperCase();
+    if(!code){ notify('Введите код комнаты', 'red'); return; }
+    state.socket.emit('join_room_game', {name, room_id: code});
+    this.setStatus('Подключаемся...');
+  },
+  onRoomCreated(d){
+    state.roomId = d.room_id;
+    state.myPlayerId = 1;
+    this.setStatus(`Комната создана: <b style="color:var(--gold);letter-spacing:3px;">${d.room_id}</b><br/>Ожидаем второго игрока...`);
+  },
+  onGameStarting(d){
+    this.setStatus('Игра начинается!');
+    document.getElementById('screen-overlay').style.display = 'none';
+    if(!state.myPlayerId){ state.myPlayerId = 2; }
+  },
+  setStatus(html){
+    document.getElementById('lobby-status').innerHTML = html;
+  }
+};
+
+/* ════════════════════════════════════════════════
+   ABILITY SELECTION
+════════════════════════════════════════════════ */
+const AbSelect = {
+  pool: {},
+  level: 1,
+  budget: 100,
+  pendingAbility: null,
+  playerAbilities: [null,null,null,null],
+
+  onStart(d){
+    this.pool    = d.base_pool;
+    this.level   = d.level;
+    this.budget  = d.budget;
+    this.playerAbilities = d.state[`player${state.myPlayerId}`]?.abilities || [null,null,null,null];
+    this.pendingAbility  = null;
+    state.abSelectSlot   = this.playerAbilities.findIndex(a=>!a);
+    if(state.abSelectSlot < 0) state.abSelectSlot = 0;
+
+    showGenOverlay(false);
+    document.getElementById('ab-select-info').textContent =
+      `Уровень ${this.level} | Бюджет: ${this.budget} очков | Выберите до 4 способностей`;
+
+    this.renderSlotsPreview();
+    this.renderPool();
+    this.showTab('pool');
+    document.getElementById('ab-select-overlay').style.display = 'block';
+    document.getElementById('ab-ready-status').textContent = '';
+  },
+
+  showTab(tab){
+    document.getElementById('ab-tab-pool').style.display = tab==='pool'?'':'none';
+    document.getElementById('ab-tab-ai').style.display   = tab==='ai' ?'':'none';
+    document.getElementById('tab-pool').classList.toggle('active', tab==='pool');
+    document.getElementById('tab-ai').classList.toggle('active',   tab==='ai');
+  },
+
+  renderSlotsPreview(){
+    const wrap = document.getElementById('ab-slots-preview');
+    wrap.innerHTML = '';
+    for(let i=0;i<4;i++){
+      const ab = this.playerAbilities[i];
+      const div = document.createElement('div');
+      div.className = 'slot-preview' + (ab?' filled':'') + (i===state.abSelectSlot?' active-slot':'');
+      div.innerHTML = `<span class="sp-num">${i+1}</span>${ab ? ab.emoji : '+'}`;
+      div.title = ab ? ab.name : `Слот ${i+1}`;
+      div.onclick = ()=>{ state.abSelectSlot=i; this.renderSlotsPreview(); };
+      wrap.appendChild(div);
+    }
+  },
+
+  renderPool(){
+    const wrap = document.getElementById('ab-pool-content');
+    wrap.innerHTML = '';
+    for(const [elem, abs] of Object.entries(this.pool)){
+      abs.forEach(ab=>{
+        const card = document.createElement('div');
+        card.className = 'ab-select-card';
+        const aoe = ab.aoe ? '🔵 AOE' : '🎯 Одиночная';
+        const ric = ab.ricochet ? ' ↩️ Рикошет' : '';
+        const effLabel = ab.effect==='heal' ? 'Лечение' : ab.effect==='buff' ? 'Бафф' : 'Урон';
+        const seInfo = ab.status_effect
+          ? `<br><span style="color:#ce93d8;font-size:12px;">${ab.status_effect.emoji||''} ${ab.status_effect.name} (${ab.status_effect.value}×${ab.status_effect.duration}т)</span>`
+          : '';
+        card.innerHTML = `
+          <div class="ab-card-top">
+            <span class="ab-card-emoji">${ab.emoji}</span>
+            <span class="ab-card-name">${ab.name}</span>
+          </div>
+          <div class="ab-card-stats">${aoe}${ric} | Дальн: ${ab.range} | ${effLabel}: ${ab.value}${seInfo}</div>
+          <div class="ab-card-flavor">${ab.flavor_text}</div>`;
+        card.onclick = ()=> this.selectAbility(ab, card);
+        wrap.appendChild(card);
+      });
+    }
+  },
+
+  selectAbility(ab, cardEl){
+    document.querySelectorAll('.ab-select-card').forEach(c=>c.classList.remove('chosen'));
+    cardEl?.classList.add('chosen');
+    this.playerAbilities[state.abSelectSlot] = ab;
+    state.socket.emit('select_ability', {ability: ab, slot: state.abSelectSlot});
+    // Auto advance slot
+    const next = this.playerAbilities.findIndex((a,i)=>i>state.abSelectSlot && !a);
+    if(next >= 0) state.abSelectSlot = next;
+    this.renderSlotsPreview();
+  },
+
+  generateAI(){
+    const prompt = document.getElementById('ab-ai-prompt').value.trim();
+    if(!prompt){ notify('Введите описание способности', 'red'); return; }
+    state.socket.emit('generate_ability_ai', {prompt});
+    document.getElementById('ab-ai-gen-btn').disabled = true;
+    document.getElementById('ab-ai-result').innerHTML =
+      '<div style="text-align:center"><div class="spinner"></div></div>';
+  },
+
+  onGenerating(){
+    document.getElementById('ab-ai-gen-btn').disabled = true;
+  },
+
+  onGenerated(d){
+    document.getElementById('ab-ai-gen-btn').disabled = false;
+    const ab = d.ability;
+    this.pendingAbility = ab;
+    const aoe = ab.aoe ? '🔵 AOE' : '🎯 Одиночная';
+    const ric = ab.ricochet ? ' ↩️' : '';
+    const effLabel2 = ab.effect==='heal' ? 'Лечение' : ab.effect==='buff' ? 'Бафф' : 'Урон';
+    const seInfo2 = ab.status_effect
+      ? `<br><span style="color:#ce93d8;font-size:12px;">${ab.status_effect.emoji||''} ${ab.status_effect.name} (${ab.status_effect.value}×${ab.status_effect.duration}т)</span>`
+      : '';
+    document.getElementById('ab-ai-result').innerHTML = `
+      <div class="ab-select-card chosen" id="ai-gen-card">
+        <div class="ab-card-top">
+          <span class="ab-card-emoji">${ab.emoji}</span>
+          <span class="ab-card-name">${ab.name}</span>
+        </div>
+        <div class="ab-card-stats">${aoe}${ric} | Дальн: ${ab.range} | ${effLabel2}: ${ab.value}${seInfo2}</div>
+        <div class="ab-card-flavor">${ab.flavor_text || ''}</div>
+        <button class="btn btn-primary btn-sm" style="margin-top:8px;width:100%"
+          onclick="AbSelect.useGenerated()">✅ Взять эту способность</button>
+      </div>`;
+  },
+
+  useGenerated(){
+    if(!this.pendingAbility) return;
+    this.selectAbility(this.pendingAbility, null);
+    this.showTab('pool');
+    document.getElementById('ab-ai-result').innerHTML = '';
+    document.getElementById('ab-ai-prompt').value = '';
+  },
+
+  onAbilityUpdated(d){
+    if(d.player_id === state.myPlayerId){
+      this.playerAbilities = d.abilities;
+      this.renderSlotsPreview();
+    }
+  },
+
+  ready(){
+    state.socket.emit('player_ready', {});
+    document.getElementById('ab-ready-status').textContent = 'Ожидаем второго игрока...';
+  },
+
+  onReadyAck(d){
+    const r = d.ready;
+    const txt = `Готов: ${r[1]?'✅':'⏳'} Игрок 1  |  ${r[2]?'✅':'⏳'} Игрок 2`;
+    document.getElementById('ab-ready-status').textContent = txt;
+  },
+};
+
+/* ════════════════════════════════════════════════
+   ENTITY TOOLTIP
+════════════════════════════════════════════════ */
+const MoveCostTip = {
+  _el: null, _mx: 0, _my: 0,
+  init(){
+    this._el = document.getElementById('move-cost-tip');
+    document.addEventListener('mousemove', e => {
+      this._mx = e.clientX; this._my = e.clientY;
+      if(this._el?.classList.contains('visible')){
+        this._el.style.left = (e.clientX + 16) + 'px';
+        this._el.style.top  = (e.clientY - 12) + 'px';
+      }
+    });
+  },
+  show(cost, actLeft){
+    if(!this._el) return;
+    if(cost === 0){ this.hide(); return; }
+    const canAfford = cost <= actLeft;
+    this._el.textContent = `${cost} действ.`;
+    this._el.className = 'visible ' + (canAfford ? 'can-afford' : 'cant-afford');
+    this._el.style.left = (this._mx + 16) + 'px';
+    this._el.style.top  = (this._my - 12) + 'px';
+  },
+  hide(){ if(this._el) this._el.classList.remove('visible'); },
+};
+
+const Tooltip = {
+  _el: null,
+  _timer: null,
+  _mx: 0, _my: 0,
+
+  init(){
+    this._el = document.getElementById('entity-tooltip');
+    document.addEventListener('mousemove', e => { this._mx = e.clientX; this._my = e.clientY; });
+  },
+
+  schedule(entity){
+    this.cancel();
+    this._timer = setTimeout(() => this.show(entity), 400);
+  },
+
+  cancel(){
+    clearTimeout(this._timer);
+    this._timer = null;
+    this.hide();
+  },
+
+  hide(){
+    if(this._el) this._el.classList.remove('visible');
+  },
+
+  show(entity){
+    if(!entity || !this._el) return;
+    this._el.innerHTML = this._build(entity);
+    // Position: 14px right of cursor, flip left if near right edge
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const w = 250, h = 180;
+    let x = this._mx + 14, y = this._my - 10;
+    if(x + w > vw) x = this._mx - w - 8;
+    if(y + h > vh) y = vh - h - 8;
+    this._el.style.left = x + 'px';
+    this._el.style.top  = y + 'px';
+    this._el.classList.add('visible');
+  },
+
+  _effectLabel(type){
+    return {
+      dot:          'Урон/ход',
+      hot:          'Лечение/ход',
+      speed_boost:  '+Дальность',
+      slow:         '-Дальность',
+      damage_boost: '+Урон',
+      weakness:     '-Урон',
+      armor_boost:  '+Броня',
+      armor_reduce: '-Броня',
+    }[type] || type;
+  },
+
+  _build(e){
+    const isPlayer = !!e.player_id;
+    const hpColor  = e.hp / (e.max_hp||e.hp) > 0.5 ? '#4caf50'
+                   : e.hp / (e.max_hp||e.hp) > 0.25 ? '#ff9800' : '#f44336';
+    const hpRatio  = Math.round(e.hp / (e.max_hp||e.hp) * 100);
+
+    let html = `<div class="tt-name">${e.emoji||''} ${e.name}</div>`;
+
+    // Stats
+    html += `<div class="tt-stat">HP: <span style="color:${hpColor}">${e.hp} / ${e.max_hp||e.hp}</span> (${hpRatio}%)</div>`;
+    html += `<div class="tt-stat">Броня: <span>${e.armor||0}</span></div>`;
+
+    if(!isPlayer){
+      html += `<div class="tt-stat">Урон: <span>${e.damage||0}</span> [${e.damage_type||'—'}]</div>`;
+      // Lifetime for summons
+      if(e.lifetime != null){
+        html += `<div class="tt-stat">Осталось ходов: <span>${e.lifetime}</span></div>`;
+      }
+      // Resistances > 0
+      const res = e.resistances || {};
+      const resEntries = Object.entries(res).filter(([,v])=>v>0);
+      if(resEntries.length){
+        const resStr = resEntries.map(([k,v])=>`${k} ${Math.round(v*100)}%`).join(', ');
+        html += `<div class="tt-stat">Сопр.: <span>${resStr}</span></div>`;
+      }
+    }
+
+    // Effects
+    const effs = e.effects || [];
+    if(effs.length){
+      html += `<div class="tt-effects">`;
+      for(const eff of effs){
+        const label = this._effectLabel(eff.type);
+        const val   = eff.value != null ? ` ${eff.value > 0 ? '+' : ''}${eff.value}` : '';
+        html += `<div class="tt-eff-row ${eff.type}">${eff.emoji||'✨'} ${eff.name||eff.type}${val} (${eff.duration} х.)</div>`;
+        html += `<div class="tt-stat" style="padding-left:14px;font-size:8px;">${label}</div>`;
+      }
+      html += `</div>`;
+    }
+
+    return html;
+  },
+};
+
+/* ════════════════════════════════════════════════
+   GRID RENDERER
+════════════════════════════════════════════════ */
+const Grid = {
+  svg: null,
+  cells: {},
+  rangeSet: new Set(),      // клетки в зоне досягаемости
+  aoePreviewSet: new Set(), // клетки AOE-превью при наведении
+  activeEntityPos: null,
+  activeEntityType: null,
+
+  init(){
+    this.svg = document.getElementById('game-grid');
+    this.svg.setAttribute('viewBox', `0 0 ${SVG_W} ${SVG_H}`);
+    this.svg.setAttribute('width',  SVG_W);
+    this.svg.setAttribute('height', SVG_H);
+    this.svg.innerHTML = '';
+    this.rangeSet.clear();
+
+    const bg = this._el('rect',{x:0,y:0,width:SVG_W,height:SVG_H,fill:'#080b10'});
+    this.svg.appendChild(bg);
+
+    for(let r=0;r<ROWS;r++){
+      for(let c=0;c<COLS;c++){
+        const rect = this._el('rect',{
+          x: c*CELL+1, y: r*CELL+1,
+          width: CELL-2, height: CELL-2,
+          rx:3, 'data-x':c, 'data-y':r,
+        });
+        rect.classList.add('g-cell');
+        rect.addEventListener('click',      ()=> this.onCellClick(c, r));
+        rect.addEventListener('mouseenter', ()=> this.onCellHover(c, r, true));
+        rect.addEventListener('mouseleave', ()=> this.onCellHover(c, r, false));
+        this.svg.appendChild(rect);
+        this.cells[`${c},${r}`] = rect;
+      }
+    }
+
+    this.entityLayer  = this._el('g'); this.svg.appendChild(this.entityLayer);
+    this.particleLayer= this._el('g'); this.svg.appendChild(this.particleLayer);
+  },
+
+  // ── клик по клетке ──
+  onCellClick(x, y){
+    if(!state.myTurn) return;
+
+    if(state.moveMode){
+      const key = `${x},${y}`;
+      if(!this.rangeSet.has(key)){ this._shakeCell(x,y); return; }
+      state.socket.emit('move_player', {pos:{x,y}});
+      UI.toggleMoveMode(false);
+      return;
+    }
+
+    if(state.selectedSlot !== null){
+      const key = `${x},${y}`;
+      if(!this.rangeSet.has(key)){ this._shakeCell(x,y); return; }
+      state.socket.emit('use_ability', {ability_idx: state.selectedSlot, target:{x,y}});
+    }
+  },
+
+  // ── hover: AOE-превью + tooltip ──
+  onCellHover(x, y, entering){
+    if(!entering){
+      this.clearAoePreview();
+      Tooltip.cancel();
+      MoveCostTip.hide();
+      return;
+    }
+
+    // Tooltip: найти сущность в этой клетке
+    const gs = state.gameState;
+    if(gs){
+      const p1  = gs.player1, p2 = gs.player2;
+      const enemy = (gs.enemies||[]).find(e => e.hp>0 && e.pos?.x===x && e.pos?.y===y);
+      const player = [p1,p2].find(p => p?.hp>0 && p.pos?.x===x && p.pos?.y===y);
+      const summon = (gs.summons||[]).find(s => s.hp>0 && s.pos?.x===x && s.pos?.y===y);
+      const entity = enemy || player || summon;
+      if(entity) Tooltip.schedule(entity);
+    }
+
+    // Стоимость перемещения при mode движения
+    if(state.moveMode && gs){
+      const me = gs[`player${state.myPlayerId}`];
+      if(me){
+        const mr  = getPlayerMoveRange(me);
+        const dist = Math.abs(x - me.pos.x) + Math.abs(y - me.pos.y);
+        const cost = dist === 0 ? 0 : Math.ceil(dist / mr);
+        MoveCostTip.show(cost, gs.actions_left || 0);
+      }
+    }
+
+    if(state.selectedSlot === null || state.moveMode) return;
+    if(!this.rangeSet.has(`${x},${y}`)) return;
+    const abs = state.gameState?.myAbilities
+             || state.gameState?.[`player${state.myPlayerId}`]?.abilities || [];
+    const ab = abs[state.selectedSlot];
+    if(!ab || !ab.aoe) return;
+    this.showAoePreview({x, y}, ab.range);
+  },
+
+  showAoePreview(center, range){
+    this.clearAoePreview();
+    for(let dx=-range; dx<=range; dx++){
+      for(let dy=-range; dy<=range; dy++){
+        if(Math.abs(dx)+Math.abs(dy) > range) continue;
+        const nx=center.x+dx, ny=center.y+dy;
+        if(nx<0||nx>=COLS||ny<0||ny>=ROWS) continue;
+        const key=`${nx},${ny}`;
+        const cell=this.cells[key];
+        if(!cell) continue;
+        const isCenter = dx===0 && dy===0;
+        cell.classList.add(isCenter ? 'aoe-center' : 'aoe-preview');
+        this.aoePreviewSet.add(key);
+      }
+    }
+  },
+
+  clearAoePreview(){
+    for(const key of this.aoePreviewSet){
+      const cell=this.cells[key];
+      if(cell){ cell.classList.remove('aoe-preview','aoe-center'); }
+    }
+    this.aoePreviewSet.clear();
+  },
+
+  // ── подсветка радиуса ──
+  showRange(originPos, range, mode='ability'){
+    this.clearRange();
+    if(!originPos) return;
+    const isMoveMode = mode === 'move';
+    for(let dx=-range;dx<=range;dx++){
+      for(let dy=-range;dy<=range;dy++){
+        if(Math.abs(dx)+Math.abs(dy) > range) continue;
+        const nx=originPos.x+dx, ny=originPos.y+dy;
+        if(nx<0||nx>=COLS||ny<0||ny>=ROWS) continue;
+        const key=`${nx},${ny}`;
+        const cell=this.cells[key];
+        if(!cell) continue;
+        cell.classList.remove('in-range','move-range','out-range');
+        cell.classList.add(isMoveMode ? 'move-range' : 'in-range');
+        this.rangeSet.add(key);
+      }
+    }
+    // Все остальные клетки — out-range (за пределами)
+    for(const [key, cell] of Object.entries(this.cells)){
+      if(!this.rangeSet.has(key)){
+        cell.classList.add('out-range');
+      }
+    }
+  },
+
+  clearRange(){
+    this.clearAoePreview();
+    this.rangeSet.clear();
+    for(const cell of Object.values(this.cells)){
+      cell.classList.remove('in-range','move-range','out-range');
+    }
+  },
+
+  // ── подсветка активного персонажа ──
+  setActiveEntity(pos, type='enemy'){
+    // Сначала снимаем с предыдущего
+    if(this.activeEntityPos){
+      const prev = this.cells[`${this.activeEntityPos.x},${this.activeEntityPos.y}`];
+      if(prev) prev.classList.remove('active-entity','active-player1','active-player2');
+    }
+    this.activeEntityPos  = pos;
+    this.activeEntityType = type;
+    if(!pos) return;
+    const cell = this.cells[`${pos.x},${pos.y}`];
+    if(!cell) return;
+    if(type==='enemy')        cell.classList.add('active-entity');
+    else if(type==='player1') cell.classList.add('active-player1');
+    else if(type==='player2') cell.classList.add('active-player2');
+  },
+
+  // ── анимация снаряда от fromPos к toPos ──
+  fireProjectile(fromPos, toPos, ability, onImpact){
+    if(!fromPos || !toPos){ onImpact?.(); return; }
+    const fx = fromPos.x*CELL+CELL/2, fy = fromPos.y*CELL+CELL/2;
+    const tx = toPos.x*CELL+CELL/2,   ty = toPos.y*CELL+CELL/2;
+    const dtype  = ability?.damage_type || 'physical';
+    const color  = ELEMENT_COLORS[dtype] || '#ffffff';
+    const pInfo  = ability?.particles || {type:'color', value: color};
+    const isEmoji= pInfo.type === 'emoji';
+    const pVal   = pInfo.value || '●';
+
+    let proj;
+    if(isEmoji){
+      proj = this._el('text',{
+        x:fx, y:fy+8, 'text-anchor':'middle', 'font-size':18, 'pointer-events':'none'
+      });
+      proj.textContent = pVal;
+    } else {
+      // Рисуем линию-след + шарик
+      const trail = this._el('line',{
+        x1:fx, y1:fy, x2:fx, y2:fy,
+        stroke: pInfo.value||color, 'stroke-width':2, opacity:0.4,
+        'pointer-events':'none'
+      });
+      this.particleLayer.appendChild(trail);
+      proj = this._el('circle',{cx:fx, cy:fy, r:5, fill: pInfo.value||color,
+                                 'pointer-events':'none',
+                                 filter:`drop-shadow(0 0 4px ${pInfo.value||color})`});
+      // Animate trail too
+      const startTime = performance.now();
+      const dur = this._projDuration(fromPos, toPos);
+      const trailAnim = (now)=>{
+        const t = Math.min(1,(now-startTime)/dur);
+        const cx = fx+(tx-fx)*t, cy2 = fy+(ty-fy)*t;
+        trail.setAttribute('x2', cx);
+        trail.setAttribute('y2', cy2);
+        trail.setAttribute('opacity', 0.3*(1-t));
+        if(t<1) requestAnimationFrame(trailAnim);
+        else trail.remove();
+      };
+      requestAnimationFrame(trailAnim);
+    }
+
+    this.particleLayer.appendChild(proj);
+
+    // Fly animation
+    const dur = this._projDuration(fromPos, toPos);
+    const start = performance.now();
+    const fly = (now) => {
+      const t = Math.min(1,(now-start)/dur);
+      // Лёгкая дуга через sin
+      const arc = Math.sin(t*Math.PI) * -12;
+      const cx = fx+(tx-fx)*t;
+      const cy2= fy+(ty-fy)*t + arc;
+      if(isEmoji){
+        proj.setAttribute('x', cx);
+        proj.setAttribute('y', cy2+8);
+        proj.setAttribute('font-size', 14+Math.sin(t*Math.PI)*6);
+      } else {
+        proj.setAttribute('cx', cx);
+        proj.setAttribute('cy', cy2);
+      }
+      if(t < 1){
+        requestAnimationFrame(fly);
+      } else {
+        proj.remove();
+        onImpact?.();
+      }
+    };
+    requestAnimationFrame(fly);
+  },
+
+  _projDuration(from, to){
+    const dist = Math.hypot((to.x-from.x)*CELL, (to.y-from.y)*CELL);
+    return Math.max(250, Math.min(600, dist * 1.8));
+  },
+
+  // ── рендер сущностей ──
+  renderEntities(gs){
+    if(!gs) return;
+    this.entityLayer.innerHTML = '';
+    const p1=gs.player1, p2=gs.player2;
+    if(p1?.hp>0) this._drawPlayer(p1.pos,'#1565c0','#42a5f5');
+    if(p2?.hp>0) this._drawPlayer(p2.pos,'#1b5e20','#66bb6a');
+    (gs.enemies||[]).forEach(e=>{ if(e.hp>0) this._drawEnemy(e); });
+    (gs.summons||[]).forEach(s=>{ if(s.hp>0) this._drawSummon(s); });
+  },
+
+  _drawPlayer(pos, fill, stroke){
+    if(!pos) return;
+    const g  = this._el('g');
+    g.setAttribute('pointer-events','none');
+    const cx = pos.x*CELL+CELL/2, cy = pos.y*CELL+CELL/2;
+    g.appendChild(this._el('circle',{cx,cy,r:CELL/2-6,fill,stroke,'stroke-width':2,
+      filter:`drop-shadow(0 0 5px ${stroke}88)`}));
+    const t = this._el('text',{x:cx,y:cy+7,'text-anchor':'middle',
+                'font-family':'VT323,monospace','font-size':22,fill:'#fff','pointer-events':'none'});
+    t.textContent='⚔';
+    g.appendChild(t);
+    this.entityLayer.appendChild(g);
+  },
+
+  _drawEnemy(e){
+    if(!e.pos) return;
+    const g  = this._el('g');
+    g.setAttribute('pointer-events','none');
+    const cx = e.pos.x*CELL+CELL/2, cy = e.pos.y*CELL+CELL/2;
+    const maxHp = e.max_hp || e.hp || 1;
+    const ratio = Math.max(0, e.hp / maxHp);
+    const strokeColor = `hsl(${ratio*110},80%,45%)`;
+    g.appendChild(this._el('circle',{cx,cy,r:CELL/2-6,fill:'#3e0000',
+      stroke:strokeColor,'stroke-width':2,
+      filter:`drop-shadow(0 0 4px ${strokeColor}66)`}));
+    const t = this._el('text',{x:cx,y:cy+8,'text-anchor':'middle',
+                'font-size':22,'pointer-events':'none'});
+    t.textContent = e.emoji||'👾';
+    g.appendChild(t);
+
+    // HP bar — только если HP не полный
+    if(e.hp < maxHp){
+      const barW = CELL - 10;
+      const barH = 4;
+      const bx   = e.pos.x*CELL + 5;
+      const by   = e.pos.y*CELL + 2;
+      g.appendChild(this._el('rect',{x:bx, y:by, width:barW, height:barH,
+        fill:'#1a0000', rx:2}));
+      const fillW = Math.max(0, barW * ratio);
+      const barColor = ratio > 0.5 ? '#4caf50' : ratio > 0.25 ? '#ff9800' : '#f44336';
+      if(fillW > 0){
+        g.appendChild(this._el('rect',{x:bx, y:by, width:fillW, height:barH,
+          fill:barColor, rx:2}));
+      }
+    }
+
+    // Иконки активных эффектов под сущностью
+    const effs = e.effects || [];
+    if(effs.length){
+      effs.slice(0,3).forEach((eff, i)=>{
+        const t = this._el('text',{
+          x: e.pos.x*CELL + 8 + i*14, y: e.pos.y*CELL + CELL - 3,
+          'font-size':11, 'pointer-events':'none',
+        });
+        t.textContent = eff.emoji || '✨';
+        g.appendChild(t);
+      });
+    }
+
+    this.entityLayer.appendChild(g);
+  },
+
+  _drawSummon(s){
+    if(!s.pos) return;
+    const g  = this._el('g');
+    g.setAttribute('pointer-events','none');
+    const cx = s.pos.x*CELL+CELL/2, cy = s.pos.y*CELL+CELL/2;
+    const maxHp = s.max_hp || s.hp || 1;
+    const ratio = Math.max(0, s.hp / maxHp);
+    const strokeColor = `hsl(${180 + ratio*30},70%,45%)`;
+    g.appendChild(this._el('circle',{cx,cy,r:CELL/2-6,fill:'#003333',
+      stroke:strokeColor,'stroke-width':2,
+      filter:`drop-shadow(0 0 4px ${strokeColor}88)`}));
+    const t = this._el('text',{x:cx,y:cy+8,'text-anchor':'middle',
+                'font-size':22,'pointer-events':'none'});
+    t.textContent = s.emoji||'👤';
+    g.appendChild(t);
+
+    // HP bar
+    if(s.hp < maxHp){
+      const barW = CELL - 10;
+      const barH = 4;
+      const bx   = s.pos.x*CELL + 5;
+      const by   = s.pos.y*CELL + 2;
+      g.appendChild(this._el('rect',{x:bx, y:by, width:barW, height:barH, fill:'#001a1a', rx:2}));
+      const fillW = Math.max(0, barW * ratio);
+      if(fillW > 0){
+        g.appendChild(this._el('rect',{x:bx, y:by, width:fillW, height:barH, fill:'#00bcd4', rx:2}));
+      }
+    }
+
+    // Lifetime indicator (top-left corner)
+    const lifeText = this._el('text',{
+      x: s.pos.x*CELL+4, y: s.pos.y*CELL+10,
+      'font-size':9, 'font-family':'Press Start 2P,monospace',
+      fill:'#80deea', 'pointer-events':'none',
+    });
+    lifeText.textContent = s.lifetime != null ? `${s.lifetime}` : '∞';
+    g.appendChild(lifeText);
+
+    this.entityLayer.appendChild(g);
+  },
+
+  // ── импакт-партиклы ──
+  spawnImpact(targetPos, ability, damageResult){
+    if(!targetPos) return;
+    const cx = targetPos.x*CELL+CELL/2;
+    const cy = targetPos.y*CELL+CELL/2;
+    const dtype = ability?.damage_type||'physical';
+    const color = ELEMENT_COLORS[dtype]||'#fff';
+    const pInfo = ability?.particles||{type:'color',value:color};
+
+    // Damage / heal numbers
+    (damageResult?.hits||[]).forEach(hit=>{
+      if(hit.damage||hit.healed){
+        const num  = hit.damage ? `-${hit.damage}` : `+${hit.healed}`;
+        const fill = hit.damage ? color : '#69f0ae';
+        const t = this._el('text',{x:cx,y:cy,'text-anchor':'middle',
+                    'font-family':'Press Start 2P,monospace','font-size':10,
+                    fill, 'pointer-events':'none'});
+        t.textContent = num;
+        t.style.animation='dmg-rise .9s ease-out forwards';
+        this.particleLayer.appendChild(t);
+        setTimeout(()=>t.remove(), 950);
+      }
+    });
+
+    // Flash ring on impact
+    const ring = this._el('circle',{cx,cy,r:6,fill:'none',stroke:color,'stroke-width':3,opacity:1});
+    this.particleLayer.appendChild(ring);
+    const rStart=performance.now();
+    const rAnim=(now)=>{
+      const t=Math.min(1,(now-rStart)/300);
+      ring.setAttribute('r', 6+t*20);
+      ring.setAttribute('opacity', 1-t);
+      if(t<1) requestAnimationFrame(rAnim); else ring.remove();
+    };
+    requestAnimationFrame(rAnim);
+
+    // AOE spread particles radiating outward
+    if(ability?.aoe && ability?.range > 0) this.spawnAoeSpread(targetPos, ability);
+
+    // Spark particles
+    const count = ability?.aoe ? 14 : 7;
+    for(let i=0;i<count;i++){
+      const angle=(i/count)*Math.PI*2;
+      const dist=18+Math.random()*18;
+      const tx2=Math.cos(angle)*dist, ty2=Math.sin(angle)*dist;
+      const isEmoji = pInfo.type==='emoji';
+      let el;
+      if(isEmoji){
+        el=this._el('text',{x:cx,y:cy,'text-anchor':'middle','font-size':15,'pointer-events':'none'});
+        el.textContent=pInfo.value;
+      } else {
+        el=this._el('circle',{cx:cx+Math.cos(angle)*4,cy:cy+Math.sin(angle)*4,
+           r:3+Math.random()*3, fill:pInfo.value||color,'pointer-events':'none'});
+      }
+      el.style.animation=`particle-fly .5s ease-out ${i*28}ms forwards`;
+      el.style.setProperty('--tx', tx2+'px');
+      el.style.setProperty('--ty', ty2+'px');
+      this.particleLayer.appendChild(el);
+      setTimeout(()=>el.remove(), 700+i*28);
+    }
+  },
+
+  _abilityEffectLabel(ab){
+    if(!ab) return '';
+    const se = ab.status_effect;
+    if(se?.name) return se.name;
+    const dtype = ab.damage_type;
+    if(dtype && dtype !== 'none') return dtype;
+    if(ab.effect === 'heal') return 'лечение';
+    if(ab.effect === 'buff') return 'бафф';
+    return '';
+  },
+
+  spawnAbilityLabel(pos, abilityName, effectLabel){
+    if(!pos || !abilityName) return;
+    const cx = pos.x * CELL + CELL / 2;
+    const cy = pos.y * CELL + 6;
+    const label = effectLabel ? `${abilityName} (${effectLabel})` : abilityName;
+
+    const t = this._el('text', {
+      x: cx, y: cy,
+      'text-anchor': 'middle',
+      'font-family': 'Press Start 2P,monospace',
+      'font-size': 22,
+      fill: '#fff',
+      'pointer-events': 'none',
+    });
+    t.textContent = label;
+    t.style.animation = 'ability-rise 1.4s ease-out forwards';
+    t.style.filter = 'drop-shadow(0 1px 4px #000c)';
+    this.particleLayer.appendChild(t);
+    setTimeout(() => t.remove(), 1500);
+  },
+
+  spawnParticles(pos, emojiOrColor){
+    if(!pos) return;
+    const cx = pos.x*CELL+CELL/2;
+    const cy = pos.y*CELL+CELL/2;
+    const isEmoji = /\p{Emoji}/u.test(emojiOrColor);
+    for(let i=0;i<8;i++){
+      const angle=(i/8)*Math.PI*2;
+      const dist=14+Math.random()*14;
+      const tx2=Math.cos(angle)*dist, ty2=Math.sin(angle)*dist;
+      let el;
+      if(isEmoji){
+        el=this._el('text',{x:cx,y:cy,'text-anchor':'middle','font-size':14,'pointer-events':'none'});
+        el.textContent=emojiOrColor;
+      } else {
+        el=this._el('circle',{cx,cy,r:4,fill:emojiOrColor||'#fff','pointer-events':'none'});
+      }
+      el.style.animation=`particle-fly .5s ease-out ${i*30}ms forwards`;
+      el.style.setProperty('--tx', tx2+'px');
+      el.style.setProperty('--ty', ty2+'px');
+      this.particleLayer.appendChild(el);
+      setTimeout(()=>el.remove(), 700+i*30);
+    }
+  },
+
+  // ── скользящая анимация перемещения сущности ──
+  animateEntitySlide(fromPos, toPos, fill, stroke, emoji, duration=220){
+    if(!fromPos || !toPos) return;
+    const x1 = fromPos.x*CELL+CELL/2, y1 = fromPos.y*CELL+CELL/2;
+    const x2 = toPos.x*CELL+CELL/2,   y2 = toPos.y*CELL+CELL/2;
+    const r = CELL*0.38;
+
+    const g = this._el('g', {'pointer-events':'none'});
+    const circ = this._el('circle', {cx:0, cy:0, r, fill, stroke, 'stroke-width':2});
+    const txt  = this._el('text',   {x:0, y:6, 'text-anchor':'middle', 'font-size': r*1.1, 'pointer-events':'none'});
+    txt.textContent = emoji||'';
+    g.appendChild(circ); g.appendChild(txt);
+    g.setAttribute('transform', `translate(${x1},${y1})`);
+    this.particleLayer.appendChild(g);
+
+    const ease = t => t<0.5 ? 2*t*t : -1+(4-2*t)*t;
+    const start = performance.now();
+    const tick = (now) => {
+      const p = Math.min(1, (now-start)/duration);
+      const e = ease(p);
+      g.setAttribute('transform', `translate(${x1+(x2-x1)*e},${y1+(y2-y1)*e})`);
+      if(p < 1) requestAnimationFrame(tick); else g.remove();
+    };
+    requestAnimationFrame(tick);
+  },
+
+  // ── ближняя атака: рывок к цели и назад ──
+  animateMelee(fromPos, toPos, fill, stroke, emoji, onComplete){
+    if(!fromPos || !toPos){ onComplete?.(); return; }
+    const x1 = fromPos.x*CELL+CELL/2, y1 = fromPos.y*CELL+CELL/2;
+    const x2 = toPos.x*CELL+CELL/2,   y2 = toPos.y*CELL+CELL/2;
+    const r   = CELL*0.38;
+    const lx  = x1+(x2-x1)*0.45,      ly = y1+(y2-y1)*0.45;
+
+    const g    = this._el('g', {'pointer-events':'none'});
+    const circ = this._el('circle', {cx:0, cy:0, r, fill, stroke, 'stroke-width':2});
+    const txt  = this._el('text',   {x:0, y:6, 'text-anchor':'middle', 'font-size':r*1.1, 'pointer-events':'none'});
+    txt.textContent = emoji||'';
+    g.appendChild(circ); g.appendChild(txt);
+    g.setAttribute('transform', `translate(${x1},${y1})`);
+    this.particleLayer.appendChild(g);
+
+    const LUNGE = 120, SNAP = 100;
+    const ease  = t => t<0.5 ? 2*t*t : -1+(4-2*t)*t;
+    const start = performance.now();
+
+    const tick = (now) => {
+      const elapsed = now - start;
+      if(elapsed < LUNGE){
+        const p = ease(elapsed/LUNGE);
+        g.setAttribute('transform', `translate(${x1+(lx-x1)*p},${y1+(ly-y1)*p})`);
+        requestAnimationFrame(tick);
+      } else if(elapsed < LUNGE+SNAP){
+        const p = ease((elapsed-LUNGE)/SNAP);
+        g.setAttribute('transform', `translate(${lx+(x1-lx)*p},${ly+(y1-ly)*p})`);
+        requestAnimationFrame(tick);
+      } else {
+        g.remove();
+        onComplete?.();
+      }
+    };
+    requestAnimationFrame(tick);
+  },
+
+  // ── AOE-разлёт: кольца и частицы от центра к каждой клетке радиуса ──
+  spawnAoeSpread(centerPos, ability){
+    if(!centerPos) return;
+    const rad   = ability?.range || 1;
+    const dtype = ability?.damage_type || 'physical';
+    const color = ELEMENT_COLORS[dtype] || '#fff';
+    const pInfo = ability?.particles || {type:'color', value:color};
+    const cx0   = centerPos.x*CELL+CELL/2, cy0 = centerPos.y*CELL+CELL/2;
+
+    for(let dx=-rad; dx<=rad; dx++){
+      for(let dy=-rad; dy<=rad; dy++){
+        const mdist = Math.abs(dx)+Math.abs(dy);
+        if(mdist === 0 || mdist > rad) continue;
+        const tx = centerPos.x+dx, ty = centerPos.y+dy;
+        const cx = tx*CELL+CELL/2, cy = ty*CELL+CELL/2;
+
+        setTimeout(()=>{
+          // Expanding ring at target cell
+          const ring = this._el('circle',{cx,cy,r:4,fill:'none',stroke:color,'stroke-width':2,opacity:0.9,'pointer-events':'none'});
+          this.particleLayer.appendChild(ring);
+          const rs = performance.now();
+          const rAnim = (now)=>{
+            const p = Math.min(1,(now-rs)/250);
+            ring.setAttribute('r', 4+p*14);
+            ring.setAttribute('opacity', 0.9*(1-p));
+            if(p<1) requestAnimationFrame(rAnim); else ring.remove();
+          };
+          requestAnimationFrame(rAnim);
+
+          // Particle flying from center to cell
+          const isEmoji = pInfo.type === 'emoji';
+          const el = isEmoji
+            ? (() => { const t=this._el('text',{x:cx0,y:cy0,'text-anchor':'middle','font-size':13,'pointer-events':'none'}); t.textContent=pInfo.value; return t; })()
+            : this._el('circle',{cx:cx0,cy:cy0,r:4,fill:pInfo.value||color,'pointer-events':'none'});
+          this.particleLayer.appendChild(el);
+          const ps = performance.now();
+          const dur = 180+mdist*40;
+          const ease = t => t<0.5?2*t*t:-1+(4-2*t)*t;
+          const pAnim = (now)=>{
+            const p = Math.min(1,(now-ps)/dur);
+            const e = ease(p);
+            if(isEmoji){ el.setAttribute('x',cx0+(cx-cx0)*e); el.setAttribute('y',cy0+(cy-cy0)*e); }
+            else        { el.setAttribute('cx',cx0+(cx-cx0)*e); el.setAttribute('cy',cy0+(cy-cy0)*e); }
+            if(p<1) requestAnimationFrame(pAnim); else el.remove();
+          };
+          requestAnimationFrame(pAnim);
+        }, mdist * 55);
+      }
+    }
+  },
+
+  // ── встряска клетки когда нельзя кликнуть ──
+  _shakeCell(x, y){
+    const cell = this.cells[`${x},${y}`];
+    if(!cell) return;
+    cell.style.animation='shake .3s ease';
+    setTimeout(()=>cell.style.animation='', 300);
+  },
+
+  _el(tag, attrs={}){
+    const el=document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,String(v));
+    return el;
+  },
+};
+
+/* ════════════════════════════════════════════════
+   GAME
+════════════════════════════════════════════════ */
+const Game = {
+  onRoomReady(d){
+    showGenOverlay(false);
+    document.getElementById('ab-select-overlay').style.display = 'none';
+    state.gameState = d.state;
+    this.updateAll(d.state);
+    Grid.init();
+    Grid.renderEntities(d.state);
+    this.updatePhase(d.state.phase);
+    log('🏰 Новая комната! В путь!', 'phase');
+  },
+
+  onAbilityUsed(d){
+    const fromPos = d.attacker_pos;
+    const toPos   = d.target_pos;
+    const ability = d.ability;
+
+    // Название способности над кастером
+    Grid.spawnAbilityLabel(fromPos, ability?.name, Grid._abilityEffectLabel(ability));
+
+    if(ability?.effect === 'teleport'){
+      const teleRes = (d.result?.hits||[])[0];
+      if(teleRes && !teleRes.error){
+        Grid.spawnParticles(fromPos, '🌀');
+        setTimeout(()=>{
+          const preservedPhase = state.gameState?.phase ?? d.state.phase;
+          state.gameState = {...d.state, phase: preservedPhase};
+          Grid.renderEntities(d.state);
+          this.updatePlayerCards(d.state);
+          this.updateEnemyList(d.state.enemies||[]);
+          this.updateScore(d.state.total_score||0);
+          this.updateHUD(d.state);
+          this.updateAbilitySlots(d.state);
+          Grid.spawnParticles(teleRes.to_pos, '🌀');
+          if(teleRes.damage_hits?.length){
+            teleRes.damage_hits.forEach(h=>{
+              Grid.spawnImpact(h.target_pos, ability, {hits:[{damage:h.damage, hp_left:h.hp_left, target_pos:h.target_pos}]});
+              log(`🌀 Телепорт-удар → -${h.damage} HP`, 'dmg');
+            });
+          } else {
+            const pid = d.player_id === state.myPlayerId ? 'Вы' : 'Союзник';
+            log(`🌀 ${pid} телепортировался`, 'sys');
+          }
+        }, 300);
+      }
+      this.updateActionsLeft(d.actions_left);
+      return;
+    }
+
+    const plDist   = fromPos && toPos ? Math.abs(toPos.x-fromPos.x)+Math.abs(toPos.y-fromPos.y) : 99;
+    const plMelee  = plDist <= 1 && !ability?.aoe;
+    const plFill   = d.player_id === 1 ? '#001133' : '#002200';
+    const plStroke = d.player_id === 1 ? '#4488ff' : '#44ff88';
+    const plEmoji  = d.state?.[`player${d.player_id}`]?.name?.slice(0,2) || '⚔️';
+
+    const _afterHit = () => {
+      const preservedPhase = state.gameState?.phase ?? d.state.phase;
+      state.gameState = {...d.state, phase: preservedPhase};
+      this.updatePlayerCards(d.state);
+      this.updateEnemyList(d.state.enemies||[]);
+      this.updateScore(d.state.total_score||0);
+      this.updateHUD(d.state);
+      this.updateAbilitySlots(d.state);
+      Grid.renderEntities(d.state);
+      Grid.spawnImpact(toPos, ability, d.result);
+      const pid = d.player_id === state.myPlayerId ? 'Вы' : 'Союзник';
+      (d.result?.hits||[]).forEach(h=>{
+        if(h.damage)  log(`⚔️ ${pid} → -${h.damage} HP (осталось: ${h.hp_left})`, 'dmg');
+        if(h.healed)  log(`💚 ${pid} восстановил ${h.healed} HP`, 'heal');
+        if(h.error)   log(`❌ ${h.error}`, 'sys');
+      });
+      const summonHit = (d.result?.hits||[]).find(h => h.effect === 'summon');
+      if(summonHit){
+        (summonHit.spawned||[]).forEach(s=>{
+          Grid.spawnParticles(s.pos, s.emoji||'✨');
+          const life = s.lifetime != null ? `${s.lifetime} ход.` : '∞';
+          log(`✨ Призвано: ${s.emoji} ${s.name} HP:${s.hp} [${life}]`, 'sys');
+        });
+      }
+    };
+
+    // Снаряд летит → после попадания обновляем стейт
+    if(plMelee){
+      Grid.animateMelee(fromPos, toPos, plFill, plStroke, plEmoji, _afterHit);
+    } else {
+      Grid.fireProjectile(fromPos, toPos, ability, _afterHit);
+    }
+    this.updateActionsLeft(d.actions_left);
+    const myPos = d.state[`player${d.player_id}`]?.pos;
+    if(myPos) Grid.setActiveEntity(myPos, `player${d.player_id}`);
+  },
+
+  onPlayerMoved(d){
+    // Capture fromPos before overwriting state
+    const pKey = `player${d.player_id}`;
+    const fromPos = state.gameState?.[pKey]?.pos;
+    const toPos   = d.pos;
+    const pData   = state.gameState?.[pKey];
+    const fill    = d.player_id === 1 ? '#001133' : '#002200';
+    const stroke  = d.player_id === 1 ? '#4488ff' : '#44ff88';
+    const emoji   = pData?.name?.slice(0,2) || (d.player_id===1 ? '🧙' : '🛡️');
+
+    state.gameState = d.state;
+    Grid.renderEntities(d.state);
+    this.updateActionsLeft(d.actions_left);
+    this.updatePlayerCards(d.state);
+
+    if(fromPos && toPos && (fromPos.x !== toPos.x || fromPos.y !== toPos.y)){
+      Grid.animateEntitySlide(fromPos, toPos, fill, stroke, emoji);
+    }
+
+    const pid = d.player_id === state.myPlayerId ? 'Вы' : 'Союзник';
+    log(`🚶 ${pid} переместился на (${d.pos.x},${d.pos.y})`, 'sys');
+  },
+
+  onPhaseChanged(d){
+    state.gameState = d.state;
+    this.updateAll(d.state);
+    Grid.renderEntities(d.state);
+    this.updatePhase(d.phase);
+    if(d.actions_left !== undefined) this.updateActionsLeft(d.actions_left);
+    logEffectTicks(d.effect_ticks);
+  },
+
+  onEffectTicks(d){
+    // Тики эффектов врагов (во время NPC хода)
+    const preservedPhase = state.gameState?.phase ?? d.state.phase;
+    state.gameState = {...d.state, phase: preservedPhase};
+    this.updatePlayerCards(d.state);
+    this.updateEnemyList(d.state.enemies||[]);
+    Grid.renderEntities(d.state);
+    logEffectTicks(d.ticks);
+  },
+
+  onNpcAction(d){
+    const a = d.action;
+
+    const _applyState = () => {
+      const preservedPhase = state.gameState?.phase ?? d.state.phase;
+      state.gameState = {...d.state, phase: preservedPhase};
+      Grid.renderEntities(d.state);
+      this.updatePlayerCards(d.state);
+      this.updateEnemyList(d.state.enemies||[]);
+      this.updateScore(d.state.total_score||0);
+      this.updateHUD(d.state);
+      this.updateAbilitySlots(d.state);
+    };
+
+    if(a.type === 'move'){
+      const fromPos = a.from_pos;
+      const toPos   = a.to_pos;
+      const preservedPhase = state.gameState?.phase ?? d.state.phase;
+      state.gameState = {...d.state, phase: preservedPhase};
+      Grid.renderEntities(d.state);
+      log(`🐾 ${a.enemy_emoji} ${a.enemy_name} двигается к цели`, 'sys');
+      Grid.setActiveEntity(toPos, 'enemy');
+      Grid.animateEntitySlide(fromPos, toPos, '#3e0000', '#ff4444', a.enemy_emoji);
+      return;
+    }
+
+    if(a.type === 'heal'){
+      // Название над кастером
+      const healAb = a.ability || {damage_type:'none', particles:{type:'emoji', value:'💚'}};
+      Grid.spawnAbilityLabel(a.enemy_pos, a.ability_name, Grid._abilityEffectLabel(healAb));
+      // Снаряд лечения от врача к цели (союзник или себя)
+      const fromPos = a.enemy_pos;
+      const toPos   = a.target_pos;
+      Grid.fireProjectile(fromPos, toPos, healAb, ()=>{
+        _applyState();
+        Grid.spawnParticles(toPos, '💚');
+        const who = (a.target_id === a.enemy_id) ? 'себя' : `союзника`;
+        log(`💚 ${a.enemy_emoji} ${a.enemy_name}: ${a.ability_name} → +${a.healed||0} HP (${who})`, 'heal');
+      });
+      return;
+    }
+
+    if(a.type === 'buff'){
+      const toPos = a.target_pos;
+      const se    = a.ability?.status_effect;
+      const emoji = se?.emoji || a.enemy_emoji || '✨';
+      // Название над кастером
+      Grid.spawnAbilityLabel(a.enemy_pos, a.ability_name, se?.name || 'бафф');
+      Grid.spawnParticles(toPos, emoji);
+      _applyState();
+      const who = (a.target_id === a.enemy_id) ? 'себя' : `союзника`;
+      log(`${emoji} ${a.enemy_emoji} ${a.enemy_name}: ${a.ability_name} → бафф (${who})`, 'sys');
+      return;
+    }
+
+    if(a.type === 'teleport'){
+      Grid.spawnParticles(a.from_pos, '🌀');
+      setTimeout(()=>{
+        _applyState();
+        Grid.spawnParticles(a.to_pos, '🌀');
+        log(`🌀 ${a.enemy_emoji} ${a.enemy_name}: ${a.ability_name}`, 'sys');
+      }, 300);
+      return;
+    }
+
+    // attack — название над кастером до снаряда
+    const attackAb = a.ability || {damage_type:'physical',particles:{type:'emoji',value:'💢'}};
+    Grid.spawnAbilityLabel(a.enemy_pos, a.ability_name, Grid._abilityEffectLabel(attackAb));
+
+    const fromPos = a.enemy_pos;
+    const toPos   = a.target_pos;
+    const npcMeleeDist = fromPos && toPos ? Math.abs(toPos.x-fromPos.x)+Math.abs(toPos.y-fromPos.y) : 99;
+    const npcIsMelee   = npcMeleeDist <= 1 && !attackAb.aoe;
+
+    if(npcIsMelee){
+      Grid.animateMelee(fromPos, toPos, '#3e0000', '#ff4444', a.enemy_emoji, ()=>{
+        _applyState();
+        if(a.hit){
+          Grid.spawnImpact(toPos, attackAb,
+            {hits:[{damage:a.damage, hp_left:a.hp_left||0, target_pos: toPos}]});
+          log(`👹 ${a.enemy_name}: ${a.ability_name} → -${a.damage} HP`, 'dmg');
+        }
+      });
+    } else {
+      Grid.fireProjectile(fromPos, toPos, attackAb, ()=>{
+        _applyState();
+        if(a.hit){
+          Grid.spawnImpact(toPos, attackAb,
+            {hits:[{damage:a.damage, hp_left:a.hp_left||0, target_pos: toPos}]});
+          log(`👹 ${a.enemy_name}: ${a.ability_name} → -${a.damage} HP`, 'dmg');
+        }
+      });
+    }
+  },
+
+  onSummonAction(d){
+    const a = d.action;
+    const preservedPhase = state.gameState?.phase ?? d.state.phase;
+
+    const _applySummonState = () => {
+      state.gameState = {...d.state, phase: preservedPhase};
+      Grid.renderEntities(d.state);
+      this.updatePlayerCards(d.state);
+      this.updateEnemyList(d.state.enemies||[]);
+      this.updateScore(d.state.total_score||0);
+      this.updateHUD(d.state);
+      this.updateAbilitySlots(d.state);
+    };
+
+    if(a.type === 'summon_move'){
+      const fromPos = a.from_pos;
+      const toPos   = a.to_pos;
+      state.gameState = {...d.state, phase: preservedPhase};
+      Grid.renderEntities(d.state);
+      log(`🐾 ${a.summon_emoji} ${a.summon_name} движется`, 'sys');
+      Grid.animateEntitySlide(fromPos, toPos, '#003333', '#00dddd', a.summon_emoji);
+      return;
+    }
+
+    // summon_attack
+    const sumAb = a.ability || {damage_type:'physical', particles:{type:'emoji',value:'💢'}};
+    Grid.spawnAbilityLabel(a.summon_pos, a.ability_name || 'Удар', a.summon_emoji);
+
+    const sumDist = a.summon_pos && a.target_pos
+      ? Math.abs(a.target_pos.x-a.summon_pos.x)+Math.abs(a.target_pos.y-a.summon_pos.y) : 99;
+    const sumMelee = sumDist <= 1 && !sumAb.aoe;
+
+    if(sumMelee){
+      Grid.animateMelee(a.summon_pos, a.target_pos, '#003333', '#00dddd', a.summon_emoji, ()=>{
+        _applySummonState();
+        if(a.hit){
+          Grid.spawnImpact(a.target_pos, sumAb,
+            {hits:[{damage:a.damage, hp_left:a.hp_left||0, target_pos:a.target_pos}]});
+          log(`${a.summon_emoji} ${a.summon_name}: Удар → -${a.damage} HP`, 'dmg');
+        }
+      });
+    } else {
+      Grid.fireProjectile(a.summon_pos, a.target_pos, sumAb, ()=>{
+        _applySummonState();
+        if(a.hit){
+          Grid.spawnImpact(a.target_pos, sumAb,
+            {hits:[{damage:a.damage, hp_left:a.hp_left||0, target_pos:a.target_pos}]});
+          log(`${a.summon_emoji} ${a.summon_name}: Удар → -${a.damage} HP`, 'dmg');
+        }
+      });
+    }
+  },
+
+  onSummonExpired(d){
+    const preservedPhase = state.gameState?.phase ?? d.state.phase;
+    state.gameState = {...d.state, phase: preservedPhase};
+    Grid.renderEntities(d.state);
+    log(`💨 Призыв исчез`, 'sys');
+  },
+
+  onBossPhaseChanged(d){
+    const preservedPhase = state.gameState?.phase ?? d.state.phase;
+    state.gameState = {...d.state, phase: preservedPhase};
+    Grid.renderEntities(d.state);
+    this.updateEnemyList(d.state.enemies||[]);
+    this.updatePlayerCards(d.state);
+    this.updateHUD(d.state);
+
+    notify(`⚠️ ${d.boss_emoji} ${d.boss_name}: ${d.phase_name}!`, 'warning');
+    log(`⚡ ═══ ${d.boss_name.toUpperCase()}: ${d.phase_name} ═══`, 'phase');
+
+    if(d.on_enter_type === 'summon' && d.spawned?.length){
+      d.spawned.forEach(s=>{
+        Grid.spawnParticles(s.pos, s.emoji||'👾');
+        log(`💀 Призвано: ${s.emoji} ${s.name} (HP ${s.hp})`, 'sys');
+      });
+    } else if(d.on_enter_type === 'buff'){
+      Grid.spawnParticles(d.boss_pos, '😡');
+      log(`😡 Босс усилен!`, 'dmg');
+    } else if(d.on_enter_type === 'aoe_damage'){
+      log(`💥 Взрывная волна босса!`, 'dmg');
+    }
+  },
+
+  onRoomCleared(d){
+    state.gameState = d.state;
+    log(`🏆 КОМНАТА ЗАЧИЩЕНА! +${d.score_gained} очков | Итого: ${d.total_score}`, 'score');
+    notify(`+${d.score_gained} очков!`, 'gold');
+    this.updateScore(d.total_score);
+  },
+
+  onGameWon(d){
+    this.showEndScreen('🏆 ПОБЕДА!',
+      `Вы прошли ${d.level} уровней!\nОчки: ${d.total_score}`, true);
+  },
+
+  onGameOver(d){
+    this.showEndScreen('💀 ПОРАЖЕНИЕ',
+      `Вы пали на уровне ${d.level}\nОчки: ${d.total_score}`, false);
+  },
+
+  updateAll(gs){
+    if(!gs) return;
+    this.updatePlayerCards(gs);
+    this.updateEnemyList(gs.enemies||[]);
+    this.updateScore(gs.total_score||0);
+    this.updateHUD(gs);
+    if(gs.phase) this.updatePhase(gs.phase);
+    this.updateAbilitySlots(gs);
+  },
+
+  updatePhase(phase){
+    const banner = document.getElementById('phase-banner');
+    const labels = {
+      'player1_turn':      '⚔️ ХОД ИГРОКА 1',
+      'player2_turn':      '⚔️ ХОД ИГРОКА 2',
+      'npc_turn':          '👹 ХОД ВРАГОВ',
+      'ability_selection': '⚡ ВЫБОР СПОСОБНОСТЕЙ',
+      'waiting':           'Ожидание...',
+    };
+    banner.textContent = labels[phase] || phase;
+
+    const myPhase = `player${state.myPlayerId}_turn`;
+    state.myTurn = phase === myPhase;
+
+    document.getElementById('btn-end-turn').style.opacity = state.myTurn ? '1' : '0.4';
+    document.getElementById('btn-move').style.opacity     = state.myTurn ? '1' : '0.4';
+
+    // Подсвечиваем активного игрока на карте
+    Grid.setActiveEntity(null);
+    if(phase === 'player1_turn'){
+      const p1pos = state.gameState?.player1?.pos;
+      if(p1pos) Grid.setActiveEntity(p1pos, 'player1');
+    } else if(phase === 'player2_turn'){
+      const p2pos = state.gameState?.player2?.pos;
+      if(p2pos) Grid.setActiveEntity(p2pos, 'player2');
+    }
+
+    if(state.myTurn){
+      banner.classList.add('my-turn-pulse');
+      log(`⚡ Ваш ход!`, 'phase');
+    } else {
+      banner.classList.remove('my-turn-pulse');
+    }
+    Grid.clearRange();
+    state.selectedSlot = null;
+    state.moveMode = false;
+    UI.renderAbilitySlots();
+  },
+
+  updateActionsLeft(n){
+    document.getElementById('actions-left-ui').textContent = `Действий: ${n} / 4`;
+  },
+
+  updatePlayerCards(gs){
+    const p1 = gs.player1, p2 = gs.player2;
+    if(p1){
+      document.getElementById('p1-name').textContent = p1.name;
+      const pct1 = Math.max(0, (p1.hp/p1.max_hp)*100);
+      document.getElementById('p1-hp-bar').style.width = pct1+'%';
+      document.getElementById('p1-hp-text').textContent = `${p1.hp} / ${p1.max_hp}`;
+      document.getElementById('p1-pos').textContent = `📍 (${p1.pos?.x||0},${p1.pos?.y||0})`;
+      document.getElementById('p1-effects').innerHTML = renderEffects(p1.effects);
+    }
+    if(p2){
+      document.getElementById('p2-name').textContent = p2.name;
+      const pct2 = Math.max(0, (p2.hp/p2.max_hp)*100);
+      document.getElementById('p2-hp-bar').style.width = pct2+'%';
+      document.getElementById('p2-hp-text').textContent = `${p2.hp} / ${p2.max_hp}`;
+      document.getElementById('p2-pos').textContent = `📍 (${p2.pos?.x||0},${p2.pos?.y||0})`;
+      document.getElementById('p2-effects').innerHTML = renderEffects(p2.effects);
+    }
+  },
+
+  updateEnemyList(enemies){
+    const wrap = document.getElementById('enemy-list');
+    if(!enemies.length){
+      wrap.innerHTML = '<div class="panel-section" style="color:var(--text-dim);font-size:14px;">Нет врагов</div>';
+      return;
+    }
+    wrap.innerHTML = '';
+    enemies.forEach(e=>{
+      const maxHp = e.max_hp || e.hp;
+      const pct   = Math.max(0, (e.hp/maxHp)*100);
+      const card  = document.createElement('div');
+      card.className = 'enemy-card' + (e.is_boss ? ' boss-card' : '');
+      const efxHtml = renderEffects(e.effects);
+      const bossExtra = e.is_boss ? `
+        <span class="boss-label">BOSS</span>
+        <div class="boss-phase-name">${(e.phases||[])[e.current_phase||0]?.name||''}</div>
+        <div class="boss-phase-bar">${(e.phases||[]).map((ph,i)=>{
+          const cls = i < (e.current_phase||0) ? 'passed' : i===(e.current_phase||0) ? 'active' : '';
+          return `<div class="boss-phase-pip ${cls}" title="${ph.name||''}"></div>`;
+        }).join('')}</div>` : '';
+      card.innerHTML = `
+        <div class="enemy-header">
+          <span class="enemy-emoji">${e.emoji||'👾'}</span>
+          <span class="enemy-name">${e.name}</span>
+        </div>
+        <div class="enemy-hp-bar">
+          <div class="enemy-hp-fill" style="width:${pct}%"></div>
+        </div>
+        <div class="enemy-stats">HP:${e.hp} | ⚔:${e.damage} | 🛡:${e.armor}</div>
+        ${efxHtml ? `<div class="effects-row">${efxHtml}</div>` : ''}
+        ${bossExtra}`;
+      wrap.appendChild(card);
+    });
+  },
+
+  updateScore(total){
+    const pct = Math.min(100, (total/10000)*100);
+    document.getElementById('score-fill').style.width = pct+'%';
+    document.getElementById('score-pct').textContent  = total+' / 10000';
+    document.getElementById('hud-score').textContent  = total;
+  },
+
+  updateHUD(gs){
+    document.getElementById('hud-level').textContent = gs.current_level||1;
+    document.getElementById('hud-round').textContent = gs.current_round||1;
+    this.updateActionsLeft(gs.actions_left||0);
+  },
+
+  updateAbilitySlots(gs){
+    const me = gs[`player${state.myPlayerId}`];
+    if(me) state.gameState = {...(state.gameState||{}), myAbilities: me.abilities};
+    UI.renderAbilitySlots();
+  },
+
+  endTurn(){
+    if(!state.myTurn){ notify('Сейчас не ваш ход!', 'red'); return; }
+    state.socket.emit('end_turn', {});
+  },
+
+  showEndScreen(title, msg, won){
+    const overlay = document.getElementById('screen-overlay');
+    overlay.style.display = 'flex';
+    document.getElementById('lobby-screen').innerHTML = `
+      <div class="screen-title" style="color:${won?'var(--gold)':'var(--red)'}">${title}</div>
+      <div class="screen-subtitle" style="white-space:pre-line;">${msg}</div>
+      <button class="btn btn-primary" style="margin-top:20px;" onclick="location.reload()">
+        🔄 Новая игра
+      </button>`;
+  },
+};
+
+/* ════════════════════════════════════════════════
+   UI HELPERS
+════════════════════════════════════════════════ */
+const UI = {
+  toggleMoveMode(force){
+    if(!state.myTurn) return;
+    state.moveMode = force !== undefined ? force : !state.moveMode;
+    const btn = document.getElementById('btn-move');
+    btn.style.borderColor = state.moveMode ? 'var(--gold)' : '';
+    btn.style.color       = state.moveMode ? 'var(--gold)' : '';
+    if(state.moveMode){
+      state.selectedSlot = null;
+      const me = state.gameState?.[`player${state.myPlayerId}`];
+      if(me){
+        const mr = getPlayerMoveRange(me);
+        const actLeft = state.gameState?.actions_left || 1;
+        Grid.showRange(me.pos, mr * actLeft, 'move');
+      }
+    } else {
+      Grid.clearRange();
+      MoveCostTip.hide();
+    }
+    this.renderAbilitySlots();
+  },
+
+  renderAbilitySlots(){
+    const gs   = state.gameState;
+    const abs  = gs?.myAbilities || gs?.[`player${state.myPlayerId}`]?.abilities || [null,null,null,null];
+    const me   = gs?.[`player${state.myPlayerId}`];
+    const cooldowns = me?.ability_cooldowns || {};
+    const wrap = document.getElementById('ability-slots-ui');
+    wrap.innerHTML = '';
+
+    for(let i=0;i<4;i++){
+      const ab    = abs[i];
+      const sel   = state.selectedSlot === i && !state.moveMode;
+      const cdLeft = cooldowns[String(i)] || 0;
+      const div   = document.createElement('div');
+      let cls = 'ability-slot';
+      if(!ab) cls += ' empty';
+      else if(cdLeft > 0) cls += ' on-cooldown';
+      else if(sel) cls += ' selected';
+      div.className = cls;
+
+      if(ab){
+        const aoe = ab.aoe ? '🔵' : '🎯';
+        const ric = ab.ricochet ? ' ↩️' : '';
+        let effectIcon, valStr;
+        if(ab.effect === 'summon'){
+          effectIcon = '🗿';
+          const summonCount = (ab.summons||[]).length;
+          const summonNames = (ab.summons||[]).map(s=>s.emoji||s.name).join('');
+          valStr = summonCount > 0 ? ` ${summonNames}(×${summonCount})` : '';
+        } else {
+          effectIcon = ab.effect==='heal' ? '💚' : ab.effect==='buff' ? '✨' : ab.effect==='teleport' ? '🌀' : ab.effect==='summon' ? '🗿' : '⚔️';
+          valStr = ab.value > 0 ? ab.value : '';
+        }
+        const seStr  = ab.status_effect ? ` ${ab.status_effect.emoji||''}${ab.status_effect.duration}т` : '';
+        const cdStr  = ab.cooldown > 0 ? ` ⏳${ab.cooldown}х` : '';
+        div.innerHTML = `
+          <span class="ab-emoji">${ab.emoji}</span>
+          <div class="ab-info">
+            <div class="ab-name">${ab.name}</div>
+            <div class="ab-stats">${aoe}${ric} Рнг:${ab.range} ${effectIcon}${valStr}${seStr}${cdStr}</div>
+          </div>
+          <span class="slot-num">${i+1}</span>`;
+
+        if(cdLeft > 0){
+          const overlay = document.createElement('div');
+          overlay.className = 'cd-overlay';
+          overlay.textContent = `⏳ ${cdLeft}х.`;
+          div.appendChild(overlay);
+        }
+
+        div.onclick = ()=>{
+          if(!state.myTurn) return;
+          if(cdLeft > 0) return;
+          const newSel = sel ? null : i;
+          state.selectedSlot = newSel;
+          state.moveMode = false;
+          document.getElementById('btn-move').style.borderColor='';
+          document.getElementById('btn-move').style.color='';
+
+          const me2 = state.gameState?.[`player${state.myPlayerId}`];
+          if(me2 && newSel !== null){
+            Grid.showRange(me2.pos, ab.range, 'ability');
+          } else {
+            Grid.clearRange();
+          }
+          this.renderAbilitySlots();
+        };
+      } else {
+        div.innerHTML = `<span class="ab-emoji" style="opacity:.3">+</span>
+                         <div class="ab-info"><div class="ab-name" style="opacity:.3">Пусто</div></div>
+                         <span class="slot-num">${i+1}</span>`;
+      }
+      wrap.appendChild(div);
+    }
+  },
+};
+
+/* ════════════════════════════════════════════════
+   EFFECTS HELPERS
+════════════════════════════════════════════════ */
+function renderEffects(effects){
+  if(!effects||!effects.length) return '';
+  return effects.map(eff=>{
+    const cls = eff.type||'';
+    return `<span class="effect-pill ${cls}" title="${eff.name}: ${eff.value} x ${eff.duration} ход.">${eff.emoji||'✨'} ${eff.duration}т</span>`;
+  }).join('');
+}
+
+function logEffectTicks(ticks){
+  if(!ticks||!ticks.length) return;
+  ticks.forEach(t=>{
+    if(t.damage)  log(`${t.effect_emoji} ${t.effect_name} → -${t.damage} HP`, 'effect');
+    if(t.healed)  log(`${t.effect_emoji} ${t.effect_name} → +${t.healed} HP`, 'heal');
+    if(t.duration_left===0) log(`  ↑ Эффект "${t.effect_name}" истёк`, 'sys');
+  });
+}
+
+function getPlayerMoveRange(player){
+  let range = 1;
+  (player?.effects||[]).forEach(eff=>{
+    if(eff.type==='speed_boost') range += eff.value;
+    else if(eff.type==='slow')   range -= eff.value;
+  });
+  return Math.max(0, range);
+}
+
+/* ════════════════════════════════════════════════
+   LOG
+════════════════════════════════════════════════ */
+function log(msg, type='sys'){
+  const el = document.getElementById('bottom');
+  const d  = document.createElement('div');
+  d.className = `log-entry ${type}`;
+  d.textContent = msg;
+  el.appendChild(d);
+  el.scrollTop = el.scrollHeight;
+}
+
+/* ════════════════════════════════════════════════
+   NOTIFY
+════════════════════════════════════════════════ */
+function notify(msg, type='gold'){
+  const d = document.createElement('div');
+  d.className = 'notif';
+  d.style.borderColor = type==='red' ? 'var(--red)' : 'var(--gold)';
+  d.style.color       = type==='red' ? 'var(--red)' : 'var(--gold)';
+  d.textContent = msg;
+  document.body.appendChild(d);
+  setTimeout(()=>d.remove(), 3000);
+}
+
+function showGenOverlay(show){
+  const el = document.getElementById('gen-overlay');
+  el.style.display = show ? 'flex' : 'none';
+}
+
+/* ════════════════════════════════════════════════
+   INIT
+════════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', ()=>{
+  Grid.init();
+  Tooltip.init();
+  MoveCostTip.init();
+  UI.renderAbilitySlots();
+  initSocket();
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', e=>{
+    if(e.key>='1' && e.key<='4'){
+      const idx = parseInt(e.key)-1;
+      const abs = state.gameState?.[`player${state.myPlayerId}`]?.abilities||[];
+      if(abs[idx] && state.myTurn){
+        const newSel = state.selectedSlot===idx&&!state.moveMode ? null : idx;
+        state.selectedSlot = newSel;
+        state.moveMode = false;
+        document.getElementById('btn-move').style.borderColor='';
+        document.getElementById('btn-move').style.color='';
+        const me = state.gameState?.[`player${state.myPlayerId}`];
+        if(me && newSel !== null) Grid.showRange(me.pos, abs[idx].range, 'ability');
+        else Grid.clearRange();
+        UI.renderAbilitySlots();
+      }
+    }
+    if(e.key==='m'||e.key==='м') UI.toggleMoveMode();
+    if(e.key==='Enter') Game.endTurn();
+    if(e.key==='Escape'){
+      state.selectedSlot=null; state.moveMode=false;
+      Grid.clearRange();
+      document.getElementById('btn-move').style.borderColor='';
+      document.getElementById('btn-move').style.color='';
+      UI.renderAbilitySlots();
+    }
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🕵️ Кто ИИ?</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        /* Кастомные стили для тёмной детективной темы */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+        * { font-family: 'Inter', sans-serif; }
+
+        body {
+            background: #0a0a0f;
+            color: #e0e0e8;
+            min-height: 100vh;
+        }
+
+        .bg-dark-card {
+            background: linear-gradient(135deg, #12121a 0%, #1a1a2e 100%);
+            border: 1px solid rgba(255,255,255,0.06);
+        }
+
+        .bg-dark-input {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .bg-dark-input:focus {
+            border-color: #6366f1;
+            box-shadow: 0 0 0 2px rgba(99,102,241,0.2);
+            outline: none;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            transition: all 0.2s;
+        }
+        .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 15px rgba(99,102,241,0.4); }
+        .btn-primary:disabled { opacity: 0.5; transform: none; box-shadow: none; cursor: not-allowed; }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+            transition: all 0.2s;
+        }
+        .btn-danger:hover { transform: translateY(-1px); box-shadow: 0 4px 15px rgba(239,68,68,0.4); }
+
+        .btn-success {
+            background: linear-gradient(135deg, #22c55e, #16a34a);
+            transition: all 0.2s;
+        }
+        .btn-success:hover { transform: translateY(-1px); box-shadow: 0 4px 15px rgba(34,197,94,0.4); }
+
+        .btn-secondary {
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.15);
+            transition: all 0.2s;
+        }
+        .btn-secondary:hover { background: rgba(255,255,255,0.12); }
+
+        .glow-text {
+            text-shadow: 0 0 20px rgba(99,102,241,0.5);
+        }
+
+        .progress-bar {
+            height: 4px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .progress-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #6366f1, #8b5cf6);
+            border-radius: 2px;
+            transition: width 1s linear;
+        }
+        .progress-bar-fill.danger { background: linear-gradient(90deg, #ef4444, #dc2626); }
+
+        .chat-container {
+            max-height: 300px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255,255,255,0.1) transparent;
+        }
+
+        .chat-container::-webkit-scrollbar { width: 4px; }
+        .chat-container::-webkit-scrollbar-track { background: transparent; }
+        .chat-container::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 2px; }
+
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .pulse { animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        .shake { animation: shake 0.5s ease-in-out; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        .participant-card {
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .participant-card:hover {
+            border-color: rgba(99,102,241,0.5);
+            transform: translateY(-2px);
+        }
+        .participant-card.dead {
+            opacity: 0.4;
+            text-decoration: line-through;
+            cursor: not-allowed;
+        }
+        .participant-card.selected {
+            border-color: #ef4444;
+            box-shadow: 0 0 15px rgba(239,68,68,0.3);
+        }
+
+        .role-badge {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .guesser-badge {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+        }
+
+        .typing-indicator span {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #6366f1;
+            margin: 0 2px;
+            animation: typing 1.4s infinite both;
+        }
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes typing {
+            0%, 80%, 100% { transform: scale(0); opacity: 0.5; }
+            40% { transform: scale(1); opacity: 1; }
+        }
+
+        /* Мобильная адаптивность */
+        @media (max-width: 640px) {
+            .game-grid { grid-template-columns: 1fr !important; }
+        }
+    </style>
+    <script>
+    tailwind.config = {
+        theme: {
+            extend: {
+                colors: {
+                    dark: { 900: '#0a0a0f', 800: '#12121a', 700: '#1a1a2e', 600: '#22223a' }
+                }
+            }
+        }
+    }
+    </script>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+<!-- ═══════════════ Контейнер приложения ═══════════════ -->
+<div id="app" class="w-full max-w-4xl mx-auto">
+
+    <!-- ────────── Экран: Главное меню ────────── -->
+    <div id="screen-menu" class="fade-in">
+        <div class="text-center mb-8">
+            <h1 class="text-5xl md:text-6xl font-extrabold glow-text mb-3">🕵️ Кто ИИ?</h1>
+            <p class="text-gray-400 text-lg">Вычисли ИИ-бота среди настоящих игроков</p>
+        </div>
+
+        <div class="bg-dark-card rounded-2xl p-6 md:p-8 max-w-md mx-auto">
+            <div class="mb-5">
+                <label class="block text-sm font-medium text-gray-400 mb-2">Ваше имя</label>
+                <input id="player-name" type="text" maxlength="20" placeholder="Введите имя..."
+                       class="w-full px-4 py-3 rounded-xl bg-dark-input text-white placeholder-gray-500 text-lg">
+            </div>
+
+            <button onclick="createLobby()" class="btn-primary w-full py-3 rounded-xl text-white font-semibold text-lg mb-3">
+                🎮 Создать комнату
+            </button>
+
+            <div class="relative my-4">
+                <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-gray-700"></div></div>
+                <div class="relative flex justify-center"><span class="px-3 bg-dark-800 text-gray-500 text-sm">или</span></div>
+            </div>
+
+            <div class="flex gap-2">
+                <input id="join-code" type="text" maxlength="6" placeholder="Код комнаты"
+                       class="flex-1 px-4 py-3 rounded-xl bg-dark-input text-white placeholder-gray-500 uppercase tracking-widest text-center text-lg">
+                <button onclick="joinLobby()" class="btn-secondary px-6 py-3 rounded-xl text-white font-semibold">
+                    Войти
+                </button>
+            </div>
+
+            <div id="menu-error" class="hidden mt-4 p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-400 text-sm text-center"></div>
+        </div>
+
+        <div class="text-center mt-6 text-gray-600 text-sm">
+            <p>Минимум 2 игрока • 1 Угадыватель • 1 ИИ-бот скрытый среди вас</p>
+        </div>
+    </div>
+
+    <!-- ────────── Экран: Лобби ────────── -->
+    <div id="screen-lobby" class="hidden fade-in">
+        <div class="flex items-center justify-between mb-6">
+            <div>
+                <h2 class="text-2xl font-bold">🏠 Лобби</h2>
+                <p class="text-gray-400 text-sm mt-1">Код комнаты: <span id="lobby-code" class="text-indigo-400 font-mono font-bold text-lg tracking-widest cursor-pointer" onclick="copyCode()"></span>
+                    <span id="copy-hint" class="hidden text-green-400 text-xs ml-2">Скопировано!</span>
+                </p>
+            </div>
+            <button onclick="exitLobby()" class="btn-secondary px-4 py-2 rounded-lg text-sm text-gray-400">
+                ← Выйти
+            </button>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-6">
+            <!-- Игроки -->
+            <div class="bg-dark-card rounded-2xl p-5">
+                <h3 class="font-semibold text-lg mb-4">👥 Игроки <span id="player-count" class="text-gray-500"></span></h3>
+                <div id="players-list" class="space-y-2"></div>
+                <p class="text-gray-600 text-xs mt-3">+ 1 ИИ-бот присоединится при старте</p>
+            </div>
+
+            <!-- Настройки -->
+            <div class="bg-dark-card rounded-2xl p-5">
+                <h3 class="font-semibold text-lg mb-4">⚙️ Настройки</h3>
+                <div id="settings-panel" class="space-y-4">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Тема</label>
+                        <select id="set-theme" onchange="updateSettings()" class="w-full px-3 py-2 rounded-lg bg-dark-input text-white">
+                            <option value="random">🎲 Случайно</option>
+                            <option value="fantasy">⚔️ Фэнтези</option>
+                            <option value="space">🚀 Космос</option>
+                            <option value="detective">🔍 Детектив</option>
+                            <option value="medieval">🏰 Средневековье</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Сложность ИИ: <span id="diff-val">5</span>/10</label>
+                        <input id="set-difficulty" type="range" min="1" max="10" value="5" onchange="updateSettings()" oninput="document.getElementById('diff-val').textContent=this.value"
+                               class="w-full accent-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Раунды</label>
+                        <select id="set-rounds" onchange="updateSettings()" class="w-full px-3 py-2 rounded-lg bg-dark-input text-white">
+                            <option value="3">3 раунда</option>
+                            <option value="5" selected>5 раундов</option>
+                            <option value="7">7 раундов</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Таймер на действие: <span id="at-val">60</span>с</label>
+                        <input id="set-action-timer" type="range" min="30" max="120" step="5" value="60" onchange="updateSettings()" oninput="document.getElementById('at-val').textContent=this.value"
+                               class="w-full accent-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Таймер на вопрос: <span id="qt-val">45</span>с</label>
+                        <input id="set-question-timer" type="range" min="20" max="90" step="5" value="45" onchange="updateSettings()" oninput="document.getElementById('qt-val').textContent=this.value"
+                               class="w-full accent-indigo-500">
+                    </div>
+                </div>
+
+                <button id="btn-start" onclick="startGame()" class="btn-success w-full py-3 rounded-xl text-white font-semibold text-lg mt-5 hidden">
+                    🚀 Начать игру
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ────────── Экран: Игра ────────── -->
+    <div id="screen-game" class="hidden fade-in">
+        <!-- Заголовок игры -->
+        <div class="flex items-center justify-between mb-4">
+            <div>
+                <h2 class="text-xl font-bold">🎮 Раунд <span id="game-round">1</span>/<span id="game-max-rounds">5</span></h2>
+                <p class="text-sm text-gray-400">Роль: <span id="my-role-name" class="text-indigo-400 font-semibold"></span>
+                    <span id="my-role-badge" class="role-badge ml-2"></span>
+                </p>
+            </div>
+            <div class="text-right">
+                <div id="timer-display" class="text-2xl font-bold font-mono text-indigo-400">--</div>
+                <div class="progress-bar w-32 mt-1">
+                    <div id="timer-bar" class="progress-bar-fill" style="width: 100%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ситуация -->
+        <div id="situation-box" class="bg-dark-card rounded-xl p-4 mb-4 hidden">
+            <p class="text-sm text-gray-400 mb-1">📜 Ситуация</p>
+            <p id="situation-text" class="text-gray-200"></p>
+        </div>
+
+        <!-- Основная игровая область -->
+        <div class="grid md:grid-cols-3 gap-4 game-grid" style="grid-template-columns: 1fr 1fr;">
+            <!-- Левая панель: контент раунда -->
+            <div class="md:col-span-2 space-y-4" id="game-main">
+                <!-- Фаза ожидания -->
+                <div id="phase-waiting" class="bg-dark-card rounded-xl p-6 text-center hidden">
+                    <div class="typing-indicator mb-3">
+                        <span></span><span></span><span></span>
+                    </div>
+                    <p id="waiting-text" class="text-gray-400">Ожидание...</p>
+                </div>
+
+                <!-- Проблема (нечётный раунд) -->
+                <div id="phase-problem" class="bg-dark-card rounded-xl p-5 hidden">
+                    <h4 class="font-semibold text-amber-400 mb-2">⚡ Проблема</h4>
+                    <p id="problem-text" class="text-gray-200 text-lg mb-4"></p>
+
+                    <div id="action-input-area" class="hidden">
+                        <label class="block text-sm text-gray-400 mb-2">Ваше решение:</label>
+                        <div class="flex gap-2">
+                            <input id="action-input" type="text" maxlength="200" placeholder="Предложите решение..."
+                                   class="flex-1 px-4 py-3 rounded-xl bg-dark-input text-white placeholder-gray-500">
+                            <button onclick="submitAction()" id="btn-submit-action" class="btn-primary px-6 py-3 rounded-xl text-white font-semibold">
+                                Отправить
+                            </button>
+                        </div>
+                        <p id="action-status" class="text-sm text-green-400 mt-2 hidden">✓ Отправлено!</p>
+                    </div>
+
+                    <div id="guesser-problem-info" class="hidden">
+                        <p class="text-gray-400 text-sm italic">Участники формулируют решения...</p>
+                    </div>
+                </div>
+
+                <!-- Действия (результаты) -->
+                <div id="phase-actions" class="bg-dark-card rounded-xl p-5 hidden">
+                    <h4 class="font-semibold text-indigo-400 mb-3">📋 Предложенные действия</h4>
+                    <div id="actions-list" class="space-y-3"></div>
+                    <button id="btn-guesser-continue" onclick="guesserContinue()" class="btn-primary w-full py-3 rounded-xl text-white font-semibold mt-4 hidden">
+                        Продолжить →
+                    </button>
+                </div>
+
+                <!-- Вопрос (чётный раунд) -->
+                <div id="phase-question" class="bg-dark-card rounded-xl p-5 hidden">
+                    <h4 class="font-semibold text-amber-400 mb-2">❓ Вопрос от Угадывателя</h4>
+
+                    <div id="question-input-area" class="hidden">
+                        <label class="block text-sm text-gray-400 mb-2">Задайте вопрос участникам:</label>
+                        <div class="flex gap-2">
+                            <input id="question-input" type="text" maxlength="300" placeholder="Ваш вопрос..."
+                                   class="flex-1 px-4 py-3 rounded-xl bg-dark-input text-white placeholder-gray-500">
+                            <button onclick="askQuestion()" class="btn-primary px-6 py-3 rounded-xl text-white font-semibold">
+                                Спросить
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="question-wait-area" class="hidden">
+                        <p class="text-gray-400 italic">Угадыватель формулирует вопрос...</p>
+                    </div>
+
+                    <div id="question-display" class="hidden">
+                        <p id="question-text" class="text-gray-200 text-lg mb-4"></p>
+
+                        <div id="answer-input-area" class="hidden">
+                            <label class="block text-sm text-gray-400 mb-2">Ваш ответ:</label>
+                            <div class="flex gap-2">
+                                <textarea id="answer-input" maxlength="500" rows="2" placeholder="Ваш ответ..."
+                                       class="flex-1 px-4 py-3 rounded-xl bg-dark-input text-white placeholder-gray-500 resize-none"></textarea>
+                                <button onclick="submitAnswer()" id="btn-submit-answer" class="btn-primary px-6 py-3 rounded-xl text-white font-semibold self-end">
+                                    Отправить
+                                </button>
+                            </div>
+                            <p id="answer-status" class="text-sm text-green-400 mt-2 hidden">✓ Отправлено!</p>
+                        </div>
+
+                        <div id="guesser-answer-wait" class="hidden">
+                            <p class="text-gray-400 italic">Участники отвечают на ваш вопрос...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Ответы (результаты) -->
+                <div id="phase-answers" class="bg-dark-card rounded-xl p-5 hidden">
+                    <h4 class="font-semibold text-indigo-400 mb-3">💬 Ответы</h4>
+                    <div id="answers-list" class="space-y-3"></div>
+
+                    <div id="kill-area" class="hidden mt-5 pt-4 border-t border-gray-700">
+                        <h4 class="font-semibold text-red-400 mb-3">🎯 Кого убить?</h4>
+                        <p class="text-sm text-gray-400 mb-3">Выберите подозреваемого или пропустите</p>
+                        <div id="kill-targets" class="space-y-2 mb-3"></div>
+                        <button onclick="skipKill()" class="btn-secondary w-full py-2 rounded-lg text-gray-400 text-sm">
+                            Пропустить (не убивать)
+                        </button>
+
+                        <!-- Перемещение отряда как альтернатива -->
+                        <div id="move-area" class="hidden mt-4 pt-4 border-t border-gray-700/60">
+                            <h4 class="font-semibold text-blue-400 mb-2 text-sm">🗺️ Или: переместить отряд</h4>
+                            <p class="text-xs text-gray-500 mb-3">Вместо убийства — сдвинуть группу на карте</p>
+                            <div class="grid grid-cols-3 gap-1 w-[126px]">
+                                <div></div>
+                                <button onclick="moveGroup('north')" class="btn-secondary py-2 rounded-lg text-white text-base leading-none">↑</button>
+                                <div></div>
+                                <button onclick="moveGroup('west')"  class="btn-secondary py-2 rounded-lg text-white text-base leading-none">←</button>
+                                <span class="flex items-center justify-center text-gray-600 text-xs">🧭</span>
+                                <button onclick="moveGroup('east')"  class="btn-secondary py-2 rounded-lg text-white text-base leading-none">→</button>
+                                <div></div>
+                                <button onclick="moveGroup('south')" class="btn-secondary py-2 rounded-lg text-white text-base leading-none">↓</button>
+                                <div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Результат убийства -->
+                <div id="phase-kill-result" class="bg-dark-card rounded-xl p-6 text-center hidden">
+                    <p id="kill-result-text" class="text-xl font-bold"></p>
+                </div>
+
+                <!-- Результаты раунда (для не-угадывателей) -->
+                <div id="phase-round-results" class="bg-dark-card rounded-xl p-5 hidden">
+                    <h4 class="font-semibold text-indigo-400 mb-3">📊 Итоги раунда</h4>
+                    <div id="round-results-content" class="space-y-3"></div>
+                </div>
+            </div>
+
+            <!-- Правая панель: участники + мини-карта + чат -->
+            <div class="space-y-4" id="game-sidebar">
+                <!-- Участники (только для Угадывателя) -->
+                <div id="participants-panel" class="bg-dark-card rounded-xl p-4 hidden">
+                    <h4 class="font-semibold text-sm text-gray-400 mb-3">🎭 Участники</h4>
+                    <div id="participants-list" class="space-y-2"></div>
+                </div>
+
+                <!-- Мини-карта (все игроки, открывается у Угадывателя) -->
+                <div id="minimap-panel" class="bg-dark-card rounded-xl p-3 hidden">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="font-semibold text-sm text-gray-400">🗺️ Карта</h4>
+                        <span id="minimap-fullmap-hint" class="text-xs text-indigo-400 cursor-pointer hidden" onclick="openFullMap()">Развернуть →</span>
+                    </div>
+                    <canvas id="mini-map-canvas" width="180" height="180"
+                            class="w-full rounded-lg" style="cursor:default"
+                            onclick="handleMapClick()"></canvas>
+                    <div id="minimap-nearby" class="mt-2 text-xs text-gray-500 min-h-[18px] leading-tight"></div>
+                </div>
+
+                <!-- История/Чат -->
+                <div class="bg-dark-card rounded-xl p-4">
+                    <h4 class="font-semibold text-sm text-gray-400 mb-3">📝 История игры</h4>
+                    <div id="game-chat" class="chat-container space-y-2 min-h-[100px]">
+                        <p class="text-gray-600 text-xs text-center">Игра начинается...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ────────── Экран: Конец игры ────────── -->
+    <div id="screen-gameover" class="hidden fade-in">
+        <div class="bg-dark-card rounded-2xl p-8 text-center max-w-lg mx-auto">
+            <div id="gameover-icon" class="text-6xl mb-4"></div>
+            <h2 id="gameover-title" class="text-3xl font-bold mb-3"></h2>
+            <p id="gameover-message" class="text-gray-400 text-lg mb-6"></p>
+
+            <div id="gameover-reveal" class="bg-dark-700 rounded-xl p-4 mb-6">
+                <h4 class="font-semibold text-sm text-gray-400 mb-3">🎭 Кто был кем:</h4>
+                <div id="reveal-list" class="space-y-2"></div>
+            </div>
+
+            <div class="flex gap-3">
+                <button id="btn-restart" onclick="restartGame()" class="btn-primary flex-1 py-3 rounded-xl text-white font-semibold hidden">
+                    🔄 Играть снова
+                </button>
+                <button onclick="exitLobby()" class="btn-secondary flex-1 py-3 rounded-xl text-gray-400">
+                    ← В меню
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ────────── Модальное окно полной карты (Угадыватель) ────────── -->
+    <div id="fullmap-modal" class="fixed inset-0 bg-black/85 flex items-center justify-center z-50 hidden"
+         onclick="closeFullMap()">
+        <div class="bg-dark-card rounded-2xl p-5 w-full mx-4 fade-in" style="max-width:520px"
+             onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-bold text-lg">🗺️ Карта мира</h3>
+                <button onclick="closeFullMap()" class="text-gray-400 hover:text-white text-2xl leading-none">✕</button>
+            </div>
+            <canvas id="fullmap-canvas" width="470" height="470"
+                    class="w-full rounded-xl border border-white/10"
+                    onclick="handleFullMapClick(event)"></canvas>
+            <div class="flex flex-wrap gap-3 mt-3 text-xs text-gray-500">
+                <span><span class="inline-block w-2 h-2 rounded-full bg-green-500 mr-1 align-middle"></span>Дружелюбный</span>
+                <span><span class="inline-block w-2 h-2 rounded-full bg-yellow-500 mr-1 align-middle"></span>Нейтральный</span>
+                <span><span class="inline-block w-2 h-2 rounded-full bg-red-500 mr-1 align-middle"></span>Агрессивный</span>
+                <span><span class="inline-block w-2 h-2 rounded-full bg-indigo-500 mr-1 align-middle"></span>Ваш отряд</span>
+            </div>
+            <div id="fullmap-info" class="mt-3 hidden bg-dark-700 rounded-lg p-3 border border-white/10">
+                <div id="fullmap-info-name" class="font-semibold text-sm text-gray-200"></div>
+                <div id="fullmap-info-desc" class="text-xs text-gray-400 mt-1"></div>
+                <div id="fullmap-info-meta" class="text-xs mt-1"></div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+// ═══════════════════════════ Клиентская логика ═══════════════════════════
+
+// --- Состояние клиента ---
+const state = {
+    socket: null,
+    playerId: null,
+    lobbyCode: null,
+    isHost: false,
+    isGuesser: false,
+    role: null,
+    roleName: null,
+    participants: [],
+    timerInterval: null,
+    currentScreen: 'menu',
+    gameMap: null,
+};
+
+// --- Инициализация Socket.IO ---
+function initSocket() {
+    state.socket = io({ transports: ['websocket', 'polling'] });
+
+    // Ошибки
+    state.socket.on('error', (data) => {
+        showError(data.message);
+    });
+
+    // Лобби создано
+    state.socket.on('lobby_created', (data) => {
+        state.playerId = data.player_id;
+        state.lobbyCode = data.code;
+        state.isHost = data.is_host;
+        showScreen('lobby');
+        document.getElementById('lobby-code').textContent = data.code;
+        updatePlayersList(data.players);
+        applySettings(data.settings);
+        updateStartButton();
+    });
+
+    // Присоединение к лобби
+    state.socket.on('lobby_joined', (data) => {
+        state.playerId = data.player_id;
+        state.lobbyCode = data.code;
+        state.isHost = data.is_host;
+        showScreen('lobby');
+        document.getElementById('lobby-code').textContent = data.code;
+        updatePlayersList(data.players);
+        applySettings(data.settings);
+        updateStartButton();
+    });
+
+    // Новый игрок
+    state.socket.on('player_joined', (data) => {
+        updatePlayersList(data.players);
+        updateStartButton();
+        addChatMessage('система', `${data.name} присоединился`, 'system');
+    });
+
+    // Игрок ушёл
+    state.socket.on('player_left', (data) => {
+        updatePlayersList(data.players);
+        updateStartButton();
+        addChatMessage('система', `${data.name} покинул комнату`, 'system');
+    });
+
+    // Настройки обновлены
+    state.socket.on('settings_updated', (data) => {
+        applySettings(data.settings);
+    });
+
+    // Игра начинается
+    state.socket.on('game_starting', (data) => {
+        addChatMessage('система', '🎮 Игра начинается...', 'system');
+    });
+
+    // Игра началась (получили роль)
+    state.socket.on('game_started', (data) => {
+        state.role = data.role;
+        state.roleName = data.role_name;
+        state.isGuesser = data.is_guesser;
+        state.participants = data.participants || [];
+
+        showScreen('game');
+        document.getElementById('my-role-name').textContent = data.role_name;
+        document.getElementById('game-round').textContent = data.round;
+        document.getElementById('game-max-rounds').textContent = data.max_rounds;
+
+        if (state.isGuesser) {
+            document.getElementById('my-role-badge').textContent = 'Угадыватель';
+            document.getElementById('my-role-badge').className = 'role-badge guesser-badge ml-2';
+            document.getElementById('participants-panel').classList.remove('hidden');
+            renderParticipants(data.participants);
+        } else {
+            document.getElementById('my-role-badge').textContent = 'Участник';
+            document.getElementById('my-role-badge').className = 'role-badge ml-2';
+        }
+
+        if (data.situation) {
+            document.getElementById('situation-box').classList.remove('hidden');
+            document.getElementById('situation-text').textContent = data.situation;
+        }
+
+        if (data.map) initMap(data.map);
+
+        addChatMessage('система', `Вы — ${data.role_name} (${state.isGuesser ? 'Угадыватель' : 'Участник'})`, 'role');
+        addChatMessage('система', `📜 ${data.situation}`, 'situation');
+    });
+
+    // Синхронизация после реконнекта
+    state.socket.on('game_state_sync', (data) => {
+        state.role = data.role;
+        state.roleName = data.role_name;
+        state.isGuesser = data.is_guesser;
+        state.participants = data.participants || [];
+
+        showScreen('game');
+        document.getElementById('my-role-name').textContent = data.role_name;
+        document.getElementById('game-round').textContent = data.round;
+        document.getElementById('game-max-rounds').textContent = data.max_rounds;
+
+        if (state.isGuesser) {
+            document.getElementById('my-role-badge').textContent = 'Угадыватель';
+            document.getElementById('my-role-badge').className = 'role-badge guesser-badge ml-2';
+            document.getElementById('participants-panel').classList.remove('hidden');
+            renderParticipants(data.participants);
+        } else {
+            document.getElementById('my-role-badge').textContent = 'Участник';
+            document.getElementById('my-role-badge').className = 'role-badge ml-2';
+        }
+
+        if (data.situation) {
+            document.getElementById('situation-box').classList.remove('hidden');
+            document.getElementById('situation-text').textContent = data.situation;
+        }
+
+        if (data.map) initMap(data.map);
+
+        // Восстанавливаем историю
+        if (data.history) {
+            data.history.forEach(h => {
+                if (h.type === 'actions') {
+                    addChatMessage('система', `Раунд ${h.round}: ${h.problem}`, 'system');
+                } else if (h.type === 'answers') {
+                    addChatMessage('система', `Раунд ${h.round}: Вопрос — ${h.question}`, 'system');
+                }
+            });
+        }
+
+        if (data.game_over) {
+            // Если игра уже закончилась, ждём game_over событие
+        }
+    });
+
+    // Новый раунд
+    state.socket.on('new_round', (data) => {
+        hideAllPhases();
+        document.getElementById('game-round').textContent = data.round;
+
+        if (data.type === 'odd') {
+            // Нечётный раунд — проблема
+            document.getElementById('phase-problem').classList.remove('hidden');
+            document.getElementById('problem-text').textContent = data.problem;
+
+            if (state.isGuesser) {
+                document.getElementById('action-input-area').classList.add('hidden');
+                document.getElementById('guesser-problem-info').classList.remove('hidden');
+            } else {
+                document.getElementById('action-input-area').classList.remove('hidden');
+                document.getElementById('guesser-problem-info').classList.add('hidden');
+                document.getElementById('action-input').value = '';
+                document.getElementById('action-status').classList.add('hidden');
+                document.getElementById('btn-submit-action').disabled = false;
+            }
+
+            addChatMessage('система', `⚡ Раунд ${data.round}: ${data.problem}`, 'problem');
+        } else {
+            // Чётный раунд — вопрос
+            document.getElementById('phase-question').classList.remove('hidden');
+
+            if (state.isGuesser) {
+                document.getElementById('question-input-area').classList.remove('hidden');
+                document.getElementById('question-wait-area').classList.add('hidden');
+                document.getElementById('question-display').classList.add('hidden');
+                document.getElementById('question-input').value = '';
+            } else {
+                document.getElementById('question-input-area').classList.add('hidden');
+                document.getElementById('question-wait-area').classList.remove('hidden');
+                document.getElementById('question-display').classList.add('hidden');
+            }
+
+            addChatMessage('система', `❓ Раунд ${data.round}: Угадыватель задаёт вопрос...`, 'system');
+        }
+    });
+
+    // Таймер фазы
+    state.socket.on('phase_timer', (data) => {
+        startTimer(data.duration, data.end_time);
+    });
+
+    // Показ действий (для Угадывателя)
+    state.socket.on('show_actions', (data) => {
+        hideAllPhases();
+        document.getElementById('phase-actions').classList.remove('hidden');
+        renderActions(data.actions);
+        if (data.can_choose) {
+            document.getElementById('btn-guesser-continue').classList.remove('hidden');
+        }
+    });
+
+    // Ожидание Угадывателя
+    state.socket.on('waiting_for_guesser', (data) => {
+        hideAllPhases();
+        document.getElementById('phase-waiting').classList.remove('hidden');
+        document.getElementById('waiting-text').textContent = data.message;
+    });
+
+    // Результаты раунда (действия показаны всем)
+    state.socket.on('round_results', (data) => {
+        hideAllPhases();
+        document.getElementById('phase-round-results').classList.remove('hidden');
+        const content = document.getElementById('round-results-content');
+        content.innerHTML = '';
+        if (data.type === 'actions' && data.actions) {
+            data.actions.forEach(a => {
+                content.innerHTML += `
+                    <div class="bg-dark-700 rounded-lg p-3 fade-in">
+                        <span class="text-indigo-400 font-semibold text-sm">${escHtml(a.role_name)}</span>
+                        <p class="text-gray-300 mt-1">${escHtml(a.text)}</p>
+                    </div>`;
+            });
+        }
+    });
+
+    // Вопрос задан
+    state.socket.on('question_asked', (data) => {
+        hideAllPhases();
+        document.getElementById('phase-question').classList.remove('hidden');
+        document.getElementById('question-input-area').classList.add('hidden');
+        document.getElementById('question-wait-area').classList.add('hidden');
+        document.getElementById('question-display').classList.remove('hidden');
+        document.getElementById('question-text').textContent = data.question;
+
+        if (state.isGuesser) {
+            document.getElementById('answer-input-area').classList.add('hidden');
+            document.getElementById('guesser-answer-wait').classList.remove('hidden');
+        } else {
+            document.getElementById('answer-input-area').classList.remove('hidden');
+            document.getElementById('guesser-answer-wait').classList.add('hidden');
+            document.getElementById('answer-input').value = '';
+            document.getElementById('answer-status').classList.add('hidden');
+            document.getElementById('btn-submit-answer').disabled = false;
+        }
+
+        addChatMessage('Угадыватель', `❓ ${data.question}`, 'question');
+    });
+
+    // Показ ответов (для Угадывателя)
+    state.socket.on('show_answers', (data) => {
+        hideAllPhases();
+        document.getElementById('phase-answers').classList.remove('hidden');
+        renderAnswers(data.answers);
+        if (data.can_kill) {
+            document.getElementById('kill-area').classList.remove('hidden');
+            renderKillTargets();
+        }
+        if (data.can_move) {
+            document.getElementById('move-area').classList.remove('hidden');
+        }
+    });
+
+    // Отряд переместился
+    state.socket.on('group_moved', (data) => {
+        if (data.map) {
+            state.gameMap = data.map;
+            drawMiniMap();
+        }
+        addChatMessage('система', data.message, 'system');
+    });
+
+    // Действие подтверждено
+    state.socket.on('action_submitted', () => {
+        document.getElementById('action-status').classList.remove('hidden');
+        document.getElementById('btn-submit-action').disabled = true;
+    });
+
+    // Ответ подтверждён
+    state.socket.on('answer_submitted', () => {
+        document.getElementById('answer-status').classList.remove('hidden');
+        document.getElementById('btn-submit-answer').disabled = true;
+    });
+
+    // Игрок убит
+    state.socket.on('player_killed', (data) => {
+        hideAllPhases();
+        document.getElementById('phase-kill-result').classList.remove('hidden');
+        document.getElementById('kill-result-text').innerHTML = data.message;
+
+        // Обновляем участников
+        if (data.alive_participants) {
+            state.participants = data.alive_participants;
+            renderParticipants(data.alive_participants);
+        }
+
+        addChatMessage('система', data.message, 'kill');
+    });
+
+    // Пропуск убийства
+    state.socket.on('kill_skipped', (data) => {
+        addChatMessage('система', data.message, 'system');
+    });
+
+    // Игрок отключился
+    state.socket.on('player_disconnected', (data) => {
+        addChatMessage('система', `⚠️ ${data.name} отключился`, 'system');
+    });
+
+    // Игрок переподключился
+    state.socket.on('player_reconnected', (data) => {
+        addChatMessage('система', `✅ ${data.name} переподключился`, 'system');
+    });
+
+    // Конец игры
+    state.socket.on('game_over', (data) => {
+        showScreen('gameover');
+        const isWin = data.result === 'humans_win';
+
+        document.getElementById('gameover-icon').textContent = isWin ? '🎉' : '💀';
+        document.getElementById('gameover-title').textContent = isWin ? 'Люди победили!' : 'ИИ победил!';
+        document.getElementById('gameover-title').className = `text-3xl font-bold mb-3 ${isWin ? 'text-green-400' : 'text-red-400'}`;
+        document.getElementById('gameover-message').textContent = data.message;
+
+        // Раскрытие ролей
+        const revealList = document.getElementById('reveal-list');
+        revealList.innerHTML = '';
+        data.reveal.forEach(p => {
+            const isAi = p.is_ai;
+            const alive = p.alive;
+            revealList.innerHTML += `
+                <div class="flex items-center justify-between p-2 rounded-lg ${isAi ? 'bg-red-500/10 border border-red-500/30' : 'bg-dark-600'}">
+                    <span class="${alive ? 'text-gray-200' : 'text-gray-500 line-through'}">${escHtml(p.role_name)}</span>
+                    <span class="${isAi ? 'text-red-400 font-bold' : 'text-green-400'} text-sm">
+                        ${isAi ? '🤖 ИИ-бот' : '👤 Человек'}
+                    </span>
+                </div>`;
+        });
+
+        if (state.isHost) {
+            document.getElementById('btn-restart').classList.remove('hidden');
+        }
+
+        stopTimer();
+    });
+
+    // Возврат в лобби
+    state.socket.on('back_to_lobby', (data) => {
+        state.isGuesser = false;
+        state.role = null;
+        state.roleName = null;
+        state.participants = [];
+        state.gameMap = null;
+        document.getElementById('minimap-panel').classList.add('hidden');
+        closeFullMap();
+        showScreen('lobby');
+        updatePlayersList(data.players);
+        applySettings(data.settings);
+        updateStartButton();
+        document.getElementById('lobby-code').textContent = state.lobbyCode;
+    });
+
+    // Выход из лобби
+    state.socket.on('left_lobby', () => {
+        state.lobbyCode = null;
+        state.playerId = null;
+        state.isHost = false;
+        showScreen('menu');
+    });
+
+    // Сообщение чата
+    state.socket.on('chat_message', (data) => {
+        addChatMessage(data.name, data.text, 'chat');
+    });
+}
+
+// --- Управление экранами ---
+function showScreen(name) {
+    state.currentScreen = name;
+    ['menu', 'lobby', 'game', 'gameover'].forEach(s => {
+        document.getElementById(`screen-${s}`).classList.toggle('hidden', s !== name);
+    });
+}
+
+function hideAllPhases() {
+    ['phase-waiting', 'phase-problem', 'phase-actions', 'phase-question',
+     'phase-answers', 'phase-kill-result', 'phase-round-results'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+    });
+    document.getElementById('btn-guesser-continue').classList.add('hidden');
+    document.getElementById('kill-area').classList.add('hidden');
+    document.getElementById('move-area').classList.add('hidden');
+}
+
+// --- Действия главного меню ---
+function createLobby() {
+    const name = document.getElementById('player-name').value.trim();
+    if (!name) { showError('Введите имя!'); return; }
+    state.socket.emit('create_lobby', { name });
+}
+
+function joinLobby() {
+    const name = document.getElementById('player-name').value.trim();
+    const code = document.getElementById('join-code').value.trim().toUpperCase();
+    if (!name) { showError('Введите имя!'); return; }
+    if (!code) { showError('Введите код комнаты!'); return; }
+    state.socket.emit('join_lobby', { name, code });
+}
+
+function exitLobby() {
+    state.socket.emit('exit_lobby', {});
+    state.lobbyCode = null;
+    state.isHost = false;
+    stopTimer();
+    showScreen('menu');
+}
+
+function copyCode() {
+    navigator.clipboard.writeText(state.lobbyCode).then(() => {
+        const hint = document.getElementById('copy-hint');
+        hint.classList.remove('hidden');
+        setTimeout(() => hint.classList.add('hidden'), 2000);
+    });
+}
+
+// --- Лобби ---
+function updatePlayersList(players) {
+    const list = document.getElementById('players-list');
+    list.innerHTML = '';
+    players.forEach(p => {
+        const isMe = p.id === state.playerId;
+        list.innerHTML += `
+            <div class="flex items-center justify-between p-3 rounded-lg ${isMe ? 'bg-indigo-500/10 border border-indigo-500/30' : 'bg-dark-700'} fade-in">
+                <span class="${isMe ? 'text-indigo-400' : 'text-gray-300'} font-medium">
+                    ${escHtml(p.name)} ${isMe ? '(вы)' : ''}
+                </span>
+                ${p.is_host ? '<span class="text-amber-400 text-xs font-semibold">👑 Хост</span>' : ''}
+            </div>`;
+    });
+    document.getElementById('player-count').textContent = `(${players.length}/8)`;
+
+    // Обновляем isHost
+    const me = players.find(p => p.id === state.playerId);
+    if (me) state.isHost = me.is_host;
+}
+
+function updateStartButton() {
+    const btn = document.getElementById('btn-start');
+    if (state.isHost) {
+        btn.classList.remove('hidden');
+    } else {
+        btn.classList.add('hidden');
+    }
+    // Настройки — только для хоста
+    document.querySelectorAll('#settings-panel select, #settings-panel input').forEach(el => {
+        el.disabled = !state.isHost;
+    });
+}
+
+function applySettings(settings) {
+    document.getElementById('set-theme').value = settings.theme;
+    document.getElementById('set-difficulty').value = settings.difficulty;
+    document.getElementById('diff-val').textContent = settings.difficulty;
+    document.getElementById('set-rounds').value = settings.rounds;
+    document.getElementById('set-action-timer').value = settings.action_timer;
+    document.getElementById('at-val').textContent = settings.action_timer;
+    document.getElementById('set-question-timer').value = settings.question_timer;
+    document.getElementById('qt-val').textContent = settings.question_timer;
+}
+
+function updateSettings() {
+    if (!state.isHost) return;
+    state.socket.emit('update_settings', {
+        settings: {
+            theme: document.getElementById('set-theme').value,
+            difficulty: parseInt(document.getElementById('set-difficulty').value),
+            rounds: parseInt(document.getElementById('set-rounds').value),
+            action_timer: parseInt(document.getElementById('set-action-timer').value),
+            question_timer: parseInt(document.getElementById('set-question-timer').value),
+            answer_timer: parseInt(document.getElementById('set-action-timer').value)
+        }
+    });
+}
+
+function startGame() {
+    state.socket.emit('start_game', {});
+}
+
+// --- Игра ---
+function submitAction() {
+    const input = document.getElementById('action-input');
+    const text = input.value.trim();
+    if (!text) return;
+    state.socket.emit('submit_action', { text });
+}
+
+function submitAnswer() {
+    const input = document.getElementById('answer-input');
+    const text = input.value.trim();
+    if (!text) return;
+    state.socket.emit('submit_answer', { text });
+}
+
+function askQuestion() {
+    const input = document.getElementById('question-input');
+    const text = input.value.trim();
+    if (!text) return;
+    state.socket.emit('guesser_ask_question', { question: text });
+}
+
+function guesserContinue() {
+    state.socket.emit('guesser_choose_action', {});
+}
+
+function skipKill() {
+    state.socket.emit('guesser_kill', { target_id: 'skip' });
+}
+
+function killTarget(targetId) {
+    if (confirm('Вы уверены, что хотите убить этого игрока?')) {
+        state.socket.emit('guesser_kill', { target_id: targetId });
+    }
+}
+
+function restartGame() {
+    state.socket.emit('restart_game', {});
+}
+
+function moveGroup(direction) {
+    state.socket.emit('guesser_move', { direction });
+    document.getElementById('move-area').classList.add('hidden');
+    document.getElementById('kill-area').classList.add('hidden');
+}
+
+// --- Рендер ---
+function renderParticipants(participants) {
+    const list = document.getElementById('participants-list');
+    list.innerHTML = '';
+    participants.forEach(p => {
+        const dead = !p.alive;
+        list.innerHTML += `
+            <div class="participant-card flex items-center justify-between p-2 rounded-lg bg-dark-700 border border-transparent ${dead ? 'dead' : ''}">
+                <span class="text-sm ${dead ? 'text-gray-600' : 'text-gray-300'}">${escHtml(p.role_name)}</span>
+                <span class="text-xs ${dead ? 'text-red-500' : 'text-green-500'}">${dead ? '💀' : '✓'}</span>
+            </div>`;
+    });
+}
+
+function renderActions(actions) {
+    const list = document.getElementById('actions-list');
+    list.innerHTML = '';
+    actions.forEach(a => {
+        list.innerHTML += `
+            <div class="bg-dark-700 rounded-lg p-3 fade-in">
+                <span class="text-indigo-400 font-semibold text-sm">${escHtml(a.role_name)}</span>
+                <p class="text-gray-300 mt-1">${escHtml(a.text)}</p>
+            </div>`;
+    });
+}
+
+function renderAnswers(answers) {
+    const list = document.getElementById('answers-list');
+    list.innerHTML = '';
+    answers.forEach(a => {
+        list.innerHTML += `
+            <div class="bg-dark-700 rounded-lg p-3 fade-in">
+                <span class="text-indigo-400 font-semibold text-sm">${escHtml(a.role_name)}</span>
+                <p class="text-gray-300 mt-1">${escHtml(a.text)}</p>
+            </div>`;
+    });
+}
+
+function renderKillTargets() {
+    const container = document.getElementById('kill-targets');
+    container.innerHTML = '';
+    state.participants.forEach(p => {
+        if (!p.alive) return;
+        container.innerHTML += `
+            <button onclick="killTarget('${p.id}')"
+                    class="w-full flex items-center justify-between p-3 rounded-lg bg-dark-700 border border-transparent hover:border-red-500/50 transition-all text-left">
+                <span class="text-gray-300">${escHtml(p.role_name)}</span>
+                <span class="text-red-400 text-sm">🎯 Убить</span>
+            </button>`;
+    });
+}
+
+// --- Карта ---
+
+function initMap(mapData) {
+    state.gameMap = mapData;
+    const panel = document.getElementById('minimap-panel');
+    panel.classList.remove('hidden');
+    const canvas = document.getElementById('mini-map-canvas');
+    canvas.style.cursor = state.isGuesser ? 'pointer' : 'default';
+    if (state.isGuesser) {
+        document.getElementById('minimap-fullmap-hint').classList.remove('hidden');
+    }
+    drawMiniMap();
+}
+
+function drawMiniMap() {
+    const canvas = document.getElementById('mini-map-canvas');
+    if (!canvas || !state.gameMap) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const TILE = 20, HALF = 4;   // 9×9 tiles visible
+    const OX = W / 2, OY = H / 2;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Background vignette
+    const bg = ctx.createRadialGradient(OX, OY, 0, OX, OY, OX);
+    bg.addColorStop(0, '#0d1a0d');
+    bg.addColorStop(1, '#060c06');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Grid lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+    ctx.lineWidth = 0.5;
+    for (let d = -HALF; d <= HALF; d++) {
+        const cx = OX + d * TILE, cy = OY + d * TILE;
+        ctx.beginPath(); ctx.moveTo(cx, 0);  ctx.lineTo(cx, H);  ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0,  cy); ctx.lineTo(W,  cy); ctx.stroke();
+    }
+
+    const px = state.gameMap.player_pos.x;
+    const py = state.gameMap.player_pos.y;
+
+    // Activities
+    state.gameMap.activities.forEach(act => {
+        const dx = act.x - px, dy = act.y - py;
+        if (Math.abs(dx) > HALF + 0.5 || Math.abs(dy) > HALF + 0.5) return;
+        const cx = OX + dx * TILE, cy = OY + dy * TILE;
+        const color = act.mood === 'friendly' ? '#22c55e' :
+                      act.mood === 'aggressive' ? '#ef4444' : '#f59e0b';
+        const r = 3 + act.danger;
+
+        if (act.danger >= 3) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
+            ctx.fillStyle = color + '18';
+            ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = act.visited ? color + '55' : color + 'cc';
+        ctx.fill();
+        ctx.strokeStyle = color + '90';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Icon
+        ctx.font = '10px serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.fillText(act.icon, cx, cy);
+    });
+
+    // Player glow + dot
+    const gGrad = ctx.createRadialGradient(OX, OY, 0, OX, OY, 16);
+    gGrad.addColorStop(0, 'rgba(99,102,241,0.55)');
+    gGrad.addColorStop(1, 'rgba(99,102,241,0)');
+    ctx.beginPath(); ctx.arc(OX, OY, 16, 0, Math.PI * 2);
+    ctx.fillStyle = gGrad; ctx.fill();
+
+    ctx.beginPath(); ctx.arc(OX, OY, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#6366f1'; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+
+    updateMinimapNearbyInfo();
+}
+
+function updateMinimapNearbyInfo() {
+    const el = document.getElementById('minimap-nearby');
+    if (!el || !state.gameMap) return;
+    const px = state.gameMap.player_pos.x, py = state.gameMap.player_pos.y;
+    let closest = null, minDist = Infinity;
+    state.gameMap.activities.forEach(act => {
+        const d = Math.hypot(act.x - px, act.y - py);
+        if (d < minDist) { minDist = d; closest = act; }
+    });
+    if (closest && minDist <= 4.5) {
+        const moodIcon = closest.mood === 'friendly' ? '🟢' :
+                         closest.mood === 'aggressive' ? '🔴' : '🟡';
+        el.innerHTML = `${closest.icon} <span class="text-gray-400">${escHtml(closest.name)}</span> ${moodIcon}`;
+    } else {
+        el.textContent = '';
+    }
+}
+
+function handleMapClick() {
+    if (state.isGuesser) openFullMap();
+}
+
+function openFullMap() {
+    if (!state.isGuesser || !state.gameMap) return;
+    document.getElementById('fullmap-modal').classList.remove('hidden');
+    setTimeout(drawFullMap, 30);
+}
+
+function closeFullMap() {
+    document.getElementById('fullmap-modal').classList.add('hidden');
+}
+
+function drawFullMap() {
+    const canvas = document.getElementById('fullmap-canvas');
+    if (!canvas || !state.gameMap) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#06100a';
+    ctx.fillRect(0, 0, W, H);
+
+    const acts = state.gameMap.activities;
+    const pp   = state.gameMap.player_pos;
+
+    // Compute bounds
+    let minX = pp.x - 6, maxX = pp.x + 6, minY = pp.y - 6, maxY = pp.y + 6;
+    acts.forEach(a => {
+        minX = Math.min(minX, a.x - 1); maxX = Math.max(maxX, a.x + 1);
+        minY = Math.min(minY, a.y - 1); maxY = Math.max(maxY, a.y + 1);
+    });
+    const PAD = 2.5;
+    minX -= PAD; maxX += PAD; minY -= PAD; maxY += PAD;
+
+    const tile = Math.min(W / (maxX - minX), H / (maxY - minY));
+    const offX = (W - (maxX - minX) * tile) / 2 - minX * tile;
+    const offY = (H - (maxY - minY) * tile) / 2 - minY * tile;
+
+    function wc(wx, wy) { return { cx: offX + wx * tile, cy: offY + wy * tile }; }
+
+    // Grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.04)'; ctx.lineWidth = 0.5;
+    for (let ix = Math.ceil(minX); ix <= Math.floor(maxX); ix++) {
+        const {cx} = wc(ix, 0);
+        ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+    }
+    for (let iy = Math.ceil(minY); iy <= Math.floor(maxY); iy++) {
+        const {cy} = wc(0, iy);
+        ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+    }
+
+    // Activities
+    canvas._actHit = [];
+    acts.forEach(act => {
+        const {cx, cy} = wc(act.x, act.y);
+        const color = act.mood === 'friendly' ? '#22c55e' :
+                      act.mood === 'aggressive' ? '#ef4444' : '#f59e0b';
+        const r = Math.max(8, 6 + act.danger * 1.5);
+
+        if (act.danger >= 3) {
+            const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r + 10);
+            glow.addColorStop(0, color + '22'); glow.addColorStop(1, 'transparent');
+            ctx.beginPath(); ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
+            ctx.fillStyle = glow; ctx.fill();
+        }
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = act.visited ? color + '55' : color + 'bb';
+        ctx.fill();
+        ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.stroke();
+
+        // Icon
+        ctx.font = `${Math.max(13, tile * 0.75)}px serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillText(act.icon, cx, cy);
+
+        // Name label
+        ctx.font = '10px Inter,sans-serif';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = act.visited ? 'rgba(180,180,200,0.5)' : 'rgba(200,200,220,0.9)';
+        ctx.fillText(act.name, cx, cy + r + 3);
+
+        canvas._actHit.push({ act, cx, cy, r });
+    });
+
+    // Player
+    const {cx: pcx, cy: pcy} = wc(pp.x, pp.y);
+    const pg = ctx.createRadialGradient(pcx, pcy, 0, pcx, pcy, 22);
+    pg.addColorStop(0, 'rgba(99,102,241,0.6)'); pg.addColorStop(1, 'rgba(99,102,241,0)');
+    ctx.beginPath(); ctx.arc(pcx, pcy, 22, 0, Math.PI * 2); ctx.fillStyle = pg; ctx.fill();
+
+    ctx.beginPath(); ctx.arc(pcx, pcy, 9, 0, Math.PI * 2);
+    ctx.fillStyle = '#6366f1'; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
+
+    ctx.font = 'bold 11px Inter,sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillStyle = '#a5b4fc';
+    ctx.fillText('⚔️ Отряд', pcx, pcy - 11);
+}
+
+function handleFullMapClick(event) {
+    const canvas = document.getElementById('fullmap-canvas');
+    if (!canvas || !canvas._actHit) return;
+    const rect = canvas.getBoundingClientRect();
+    const sx = canvas.width / rect.width, sy = canvas.height / rect.height;
+    const mx = (event.clientX - rect.left) * sx, my = (event.clientY - rect.top) * sy;
+
+    let found = null, bestDist = Infinity;
+    canvas._actHit.forEach(h => {
+        const d = Math.hypot(mx - h.cx, my - h.cy);
+        if (d < 30 && d < bestDist) { bestDist = d; found = h; }
+    });
+
+    const infoEl = document.getElementById('fullmap-info');
+    if (found) {
+        const act = found.act;
+        const moodMap = { friendly: '🟢 Дружелюбный', neutral: '🟡 Нейтральный', aggressive: '🔴 Агрессивный' };
+        document.getElementById('fullmap-info-name').textContent = `${act.icon} ${act.name}`;
+        document.getElementById('fullmap-info-desc').textContent = act.desc;
+        document.getElementById('fullmap-info-meta').innerHTML =
+            `<span class="text-gray-500">${moodMap[act.mood] || act.mood} • Опасность: ${'★'.repeat(act.danger)}${'☆'.repeat(5 - act.danger)}</span>`;
+        infoEl.classList.remove('hidden');
+    } else {
+        infoEl.classList.add('hidden');
+    }
+}
+
+// --- Таймер ---
+function startTimer(duration, endTime) {
+    stopTimer();
+    const display = document.getElementById('timer-display');
+    const bar = document.getElementById('timer-bar');
+
+    state.timerInterval = setInterval(() => {
+        const now = Date.now() / 1000;
+        const remaining = Math.max(0, endTime - now);
+        const pct = (remaining / duration) * 100;
+
+        display.textContent = Math.ceil(remaining) + 'с';
+        bar.style.width = pct + '%';
+
+        if (remaining <= 10) {
+            bar.classList.add('danger');
+            display.classList.add('text-red-400');
+            display.classList.remove('text-indigo-400');
+        } else {
+            bar.classList.remove('danger');
+            display.classList.remove('text-red-400');
+            display.classList.add('text-indigo-400');
+        }
+
+        if (remaining <= 0) {
+            stopTimer();
+            display.textContent = '0с';
+            bar.style.width = '0%';
+        }
+    }, 250);
+}
+
+function stopTimer() {
+    if (state.timerInterval) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+    }
+}
+
+// --- Чат / История ---
+function addChatMessage(name, text, type) {
+    const chat = document.getElementById('game-chat');
+    const colors = {
+        system: 'text-gray-500',
+        role: 'text-indigo-400',
+        situation: 'text-amber-400/70',
+        problem: 'text-amber-400',
+        question: 'text-cyan-400',
+        kill: 'text-red-400',
+        chat: 'text-gray-300'
+    };
+    const nameColors = {
+        system: 'text-gray-600',
+        role: 'text-indigo-500',
+        situation: 'text-amber-500/70',
+        problem: 'text-amber-500',
+        question: 'text-cyan-500',
+        kill: 'text-red-500',
+        chat: 'text-indigo-400'
+    };
+
+    const div = document.createElement('div');
+    div.className = 'text-xs fade-in';
+    div.innerHTML = `<span class="${nameColors[type] || 'text-gray-500'} font-semibold">${escHtml(name)}:</span> <span class="${colors[type] || 'text-gray-400'}">${escHtml(text)}</span>`;
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+
+    // Ограничиваем количество сообщений
+    while (chat.children.length > 100) {
+        chat.removeChild(chat.firstChild);
+    }
+}
+
+// --- Утилиты ---
+function escHtml(str) {
+    if (!str) return '';
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+}
+
+function showError(msg) {
+    const el = document.getElementById('menu-error');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    el.classList.add('shake');
+    setTimeout(() => { el.classList.add('hidden'); el.classList.remove('shake'); }, 4000);
+}
+
+// --- Enter для отправки ---
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+        const focused = document.activeElement;
+        if (focused.id === 'player-name') { createLobby(); }
+        else if (focused.id === 'join-code') { joinLobby(); }
+        else if (focused.id === 'action-input') { submitAction(); }
+        else if (focused.id === 'question-input') { askQuestion(); }
+        else if (focused.id === 'answer-input' && !e.shiftKey) { e.preventDefault(); submitAnswer(); }
+    }
+});
+
+// --- Сохранение/восстановление сессии ---
+function saveSession() {
+    if (state.lobbyCode && state.playerId) {
+        localStorage.setItem('who_is_ai_session', JSON.stringify({
+            lobbyCode: state.lobbyCode,
+            playerId: state.playerId
+        }));
+    }
+}
+
+function tryReconnect() {
+    const saved = localStorage.getItem('who_is_ai_session');
+    if (saved) {
+        try {
+            const session = JSON.parse(saved);
+            if (session.lobbyCode && session.playerId) {
+                state.socket.emit('reconnect_lobby', {
+                    code: session.lobbyCode,
+                    player_id: session.playerId
+                });
+            }
+        } catch(e) {}
+    }
+}
+
+// Сохраняем сессию при изменениях
+setInterval(saveSession, 5000);
+
+// --- Запуск ---
+window.addEventListener('DOMContentLoaded', () => {
+    initSocket();
+    // Попытка переподключения через 500мс
+    setTimeout(tryReconnect, 500);
+});
+</script>
+
+</body>
+</html>
